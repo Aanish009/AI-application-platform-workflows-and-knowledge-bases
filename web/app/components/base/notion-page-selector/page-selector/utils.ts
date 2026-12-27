@@ -84,8 +84,10 @@ export const getVisiblePageRows = ({
   expandedIds: Set<string>
 }): NotionPageRow[] => {
   if (searchValue) {
+    const keyword = searchValue.toLowerCase()
+
     return list
-      .filter((item) => item.page_name.includes(searchValue))
+      .filter((item) => item.page_name.toLowerCase().includes(keyword))
       .map((item) => ({
         page: item,
         parentExists: item.parent_id !== 'root' && Boolean(pagesMap[item.parent_id]),
