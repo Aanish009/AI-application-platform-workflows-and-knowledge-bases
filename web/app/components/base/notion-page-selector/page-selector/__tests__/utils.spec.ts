@@ -90,6 +90,21 @@ describe('page-selector utils', () => {
     ])
   })
 
+  it('should match page names case-insensitively when searching', () => {
+    const treeMap = buildNotionPageTree(list, pagesMap)
+
+    const rows = getVisiblePageRows({
+      list,
+      pagesMap,
+      searchValue: 'GRANDCHILD',
+      treeMap,
+      rootPageIds: ['root-1'],
+      expandedIds: new Set<string>(),
+    })
+
+    expect(rows.map((row) => row.page.page_id)).toEqual(['grandchild-1'])
+  })
+
   it('should toggle selected ids correctly in single and multiple mode', () => {
     const treeMap = buildNotionPageTree(list, pagesMap)
 
