@@ -19,12 +19,12 @@ from core.app.entities.app_invoke_entities import InvokeFrom, RagPipelineGenerat
 from core.app.entities.rag_pipeline_invoke_entities import RagPipelineInvokeEntity
 from core.db.session_factory import session_factory
 from core.rag.pipeline.queue import TenantIsolatedTaskQueue
+from extensions.application_services import workflow_writers
 from extensions.ext_application_services import application_services
 from models import Account, Tenant
 from models.dataset import Pipeline
 from models.enums import WorkflowRunTriggeredFrom
 from models.workflow import Workflow, WorkflowNodeExecutionTriggeredFrom
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.file_service import UploadFileCreator
 from services.workflow.persistence import WorkflowExecutionRepository, WorkflowNodeExecutionRepository
 
@@ -227,7 +227,7 @@ def _execute_single_rag_pipeline(
 
         # Create workflow repositories
         file_creator = application_services().files if files is None else files
-        workflow_execution_repository = WorkflowRepositoryFactory.create_workflow_execution_repository(
+        workflow_execution_repository = workflow_writers.create_workflow_execution_repository(
             session_factory=session_maker,
             tenant_id=pipeline.tenant_id,
             user=account,
@@ -235,7 +235,7 @@ def _execute_single_rag_pipeline(
             triggered_from=WorkflowRunTriggeredFrom.RAG_PIPELINE_RUN,
         )
 
-        workflow_node_execution_repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+        workflow_node_execution_repository = workflow_writers.create_workflow_node_execution_repository(
             session_factory=session_maker,
             tenant_id=pipeline.tenant_id,
             user=account,

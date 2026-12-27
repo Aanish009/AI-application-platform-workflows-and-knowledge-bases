@@ -52,14 +52,14 @@ from models.workflow import (
     WorkflowRun,
 )
 from models.workflow import WorkflowType as ModelWorkflowType
-from repositories.api_workflow_node_execution_repository import WorkflowNodeExecutionSnapshot
-from repositories.entities.workflow_pause import WorkflowPauseEntity
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services import workflow_event_snapshot_service as service_module
 from services.external_agents.contracts import EXTERNAL_AGENT_WAIT_TYPE
+from services.workflow.node_execution_queries import WorkflowNodeExecutionSnapshot
+from services.workflow.run_entities import WorkflowPauseEntity
 from services.workflow_event_snapshot_service import (
     BufferState,
     MessageContext,
@@ -88,6 +88,10 @@ class _FakePauseEntity(WorkflowPauseEntity):
     @override
     def workflow_execution_id(self) -> str:
         return self.workflow_run_id
+
+    @override
+    def get_pause_reasons(self) -> tuple[()]:
+        return ()
 
     @override
     def get_state(self) -> bytes:
@@ -400,6 +404,10 @@ class _PauseEntity(WorkflowPauseEntity):
         return datetime(2024, 1, 1, tzinfo=UTC)
 
     @override
+    def get_pause_reasons(self) -> tuple[()]:
+        return ()
+
+    @override
     def get_state(self) -> bytes:
         return self.state
 
@@ -703,7 +711,7 @@ def test_console_snapshot_replays_node_details_without_exposing_them_by_default(
 
     monkeypatch.setattr(node_repo, "get_executions_by_workflow_run", get_executions)
     monkeypatch.setattr(
-        service_module.WorkflowRepositoryFactory, "create_api_workflow_node_execution_repository", lambda _: node_repo
+        service_module.workflow_storage, "create_api_workflow_node_execution_repository", lambda _: node_repo
     )
     monkeypatch.setattr(
         service_module.MessageGenerator, "get_response_topic", lambda *_args: _Topic(_StaticSubscription())
@@ -760,7 +768,7 @@ def test_build_workflow_event_stream_should_emit_ping_and_terminal_snapshot_even
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     monkeypatch.setattr(service_module.MessageGenerator, "get_response_topic", MagicMock(return_value=topic))
     message_context_lookup = MagicMock(side_effect=lambda *_args, **_kwargs: call_order.append("message") or None)
     app_lookup = MagicMock(return_value=None)
@@ -851,7 +859,7 @@ def test_build_advanced_chat_snapshot_requires_conversation_context(
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     monkeypatch.setattr(service_module, "_load_resumption_context", MagicMock(return_value=resumption_context))
     conversation_lookup = MagicMock(return_value=None)
     app_lookup = MagicMock(return_value=None)
@@ -888,7 +896,7 @@ def test_build_non_suspended_advanced_chat_snapshot_uses_app_scoped_fallback(
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     load_resumption_context = MagicMock(return_value=None)
     monkeypatch.setattr(service_module, "_load_resumption_context", load_resumption_context)
     conversation_lookup = MagicMock(return_value=None)
@@ -936,7 +944,7 @@ def test_build_workflow_event_stream_should_emit_periodic_ping_and_stop_after_id
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     monkeypatch.setattr(service_module.MessageGenerator, "get_response_topic", MagicMock(return_value=topic))
     monkeypatch.setattr(service_module, "_load_resumption_context", MagicMock(return_value=None))
     monkeypatch.setattr(service_module, "_build_snapshot_events", MagicMock(return_value=[]))
@@ -992,7 +1000,7 @@ def test_build_workflow_event_stream_should_continue_when_pause_loading_fails(
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     monkeypatch.setattr(service_module.MessageGenerator, "get_response_topic", MagicMock(return_value=topic))
     monkeypatch.setattr(service_module, "_load_resumption_context", MagicMock(return_value=None))
     monkeypatch.setattr(service_module, "_resolve_task_id", MagicMock(return_value="task-1"))
@@ -1211,7 +1219,7 @@ def test_build_workflow_event_stream_loads_pause_tokens_without_flask_app_contex
         create_api_workflow_run_repository=MagicMock(return_value=workflow_run_repo),
         create_api_workflow_node_execution_repository=MagicMock(return_value=node_repo),
     )
-    monkeypatch.setattr(service_module, "WorkflowRepositoryFactory", factory)
+    monkeypatch.setattr(service_module, "workflow_storage", factory)
     monkeypatch.setattr(service_module.MessageGenerator, "get_response_topic", MagicMock(return_value=topic))
     monkeypatch.setattr(
         service_module, "_load_resumption_context", MagicMock(return_value=_build_resumption_context("task-1"))
@@ -1396,7 +1404,7 @@ def test_stream_continues_with_live_events_when_all_forms_submitted(
         paused_at_value=datetime(2024, 1, 1, tzinfo=UTC),
         pause_reasons=[_human_input_reason("form-1")],
     )
-    factory = service_module.WorkflowRepositoryFactory
+    factory = service_module.workflow_storage
     monkeypatch.setattr(factory, "create_api_workflow_run_repository", lambda _sm: _PausedRunRepo(pause_entity))
     monkeypatch.setattr(factory, "create_api_workflow_node_execution_repository", lambda _sm: _EmptyNodeRepo())
     topic = _Topic(_StaticSubscription())
@@ -1464,12 +1472,10 @@ def test_authorized_snapshot_indexes_legacy_pause_for_stop(
     else:
         generate_entity.workflow_execution_id = saved_run_id
     monkeypatch.setattr(service_module, "_load_resumption_context", lambda _: context)
-    monkeypatch.setattr(
-        service_module.WorkflowRepositoryFactory, "create_api_workflow_run_repository", lambda _: repository
-    )
+    monkeypatch.setattr(service_module.workflow_storage, "create_api_workflow_run_repository", lambda _: repository)
     node_repository = DifyAPISQLAlchemyWorkflowNodeExecutionRepository(sqlite_session_factory)
     monkeypatch.setattr(
-        service_module.WorkflowRepositoryFactory,
+        service_module.workflow_storage,
         "create_api_workflow_node_execution_repository",
         lambda _: node_repository,
     )
@@ -1484,7 +1490,7 @@ def test_authorized_snapshot_indexes_legacy_pause_for_stop(
     stream.close()
     sqlite_session.expire_all()
     assert run.task_id == (task_id if saved_run_id == run.id else None)
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.delete", lambda _: None)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.delete", lambda _: None)
     stopped = repository.stop_paused_workflow_task(
         tenant_id=run.tenant_id, app_id=run.app_id, task_id=task_id, owner=None
     )

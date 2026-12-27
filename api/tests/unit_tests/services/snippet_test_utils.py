@@ -1,9 +1,9 @@
 from sqlalchemy.orm import Session, sessionmaker
 
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.snippet_generate_service import SnippetGenerateService
 from services.snippet_service import SnippetService
 from services.workflow_service import WorkflowService

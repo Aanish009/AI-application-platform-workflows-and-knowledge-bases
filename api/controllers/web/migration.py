@@ -20,8 +20,8 @@ from libs.exception import BaseHTTPException
 from libs.external_api import error_responses
 from libs.helper import dump_response
 from libs.token import extract_webapp_access_token
-from repositories.entities.web_execution import EndUserBusyError
 from services.end_user_connections.errors import ConnectionConflictError, ConnectionIdentityError
+from services.errors.web_execution import EndUserBusyError
 from services.web_migration_service import (
     ConnectionClaimFailure,
     ConnectionClaimPreflightError,

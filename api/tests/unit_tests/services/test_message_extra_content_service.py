@@ -18,11 +18,10 @@ from core.app.layers.pause_state_persist_layer import PauseStateLayerConfig
 from core.entities.execution_extra_content import HumanInputContent as HumanInputContentDomainModel
 from core.helper import encrypter
 from core.human_input_v2.shared.values import AccountId
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.nodes.human_input.pause_reason import HumanInputRequired
 from dify_app import DifyApp
 from enums import DeploymentEdition
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.ext_storage import storage
 from extensions.storage.opendal_storage import OpenDALStorage
 from graphon.nodes.tool.entities import ToolNodeData
@@ -37,6 +36,8 @@ from models.tools import WorkflowToolProvider
 from models.workflow import Workflow, WorkflowNodeExecutionTriggeredFrom
 from models.workflow import WorkflowType as ModelWorkflowType
 from repositories.sqlalchemy_execution_extra_content_repository import SQLAlchemyExecutionExtraContentRepository
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.file_adapters import build_file_service
 from services.human_input_v2.submission_service import HumanInputSubmissionService
 from services.message_extra_content_service import load_message_extra_contents
@@ -297,7 +298,9 @@ def test_chatflow_message_history_restores_workflow_tool_v2_forms(
         user=account,
         app_id=chat_app_id,
         triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=sqlite_session_factory),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sqlite_session_factory), tenant_id=tenant_id, user=account
+        ),
     )
     runner = AdvancedChatAppRunner(
         application_generate_entity=entity,

@@ -51,13 +51,13 @@ from libs import helper
 from libs.external_api import error_responses
 from libs.helper import uuid_value
 from models.model import App, AppMode, EndUser
-from repositories.entities.web_execution import EndUserBusyError, WebExecutionResourcesChangedError
 from services.app_task_service import AppTaskService
 from services.conversation_service import ConversationService
 from services.end_user_connections.errors import ConnectionError
 from services.end_user_connections.execution import ConnectionRunInput
 from services.end_user_connections.preflight import ConnectionId, NodeId
 from services.errors.llm import InvokeRateLimitError
+from services.errors.web_execution import EndUserBusyError, WebExecutionResourcesChangedError
 
 logger = logging.getLogger(__name__)
 

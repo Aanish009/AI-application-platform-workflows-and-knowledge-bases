@@ -333,9 +333,7 @@ def _stub_generate_dependencies(
         app_generator_module.AdvancedChatAppConfigManager, "get_app_config", lambda **kwargs: app_config
     )
     for factory_method in ("create_workflow_execution_repository", "create_workflow_node_execution_repository"):
-        monkeypatch.setattr(
-            app_generator_module.WorkflowRepositoryFactory, factory_method, lambda **kwargs: _UnusedRepository()
-        )
+        monkeypatch.setattr(app_generator_module.workflow_writers, factory_method, lambda **kwargs: _UnusedRepository())
     monkeypatch.setattr(app_generator_module, "db", _StubDb(engine=engine, session=session))
     monkeypatch.setattr(AdvancedChatAppGenerator, "_generate", fake_generate)
     return captured

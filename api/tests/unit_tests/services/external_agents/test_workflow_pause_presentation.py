@@ -17,6 +17,7 @@ from core.app.entities.queue_entities import QueueWorkflowPausedEvent
 from core.app.entities.task_entities import AppStreamResponse, StreamResponse, WorkflowAppStreamResponse
 from core.app.layers.pause_state_persist_layer import WorkflowResumptionContext, _WorkflowGenerateEntityWrapper
 from core.workflow.system_variables import build_system_variables
+from enums.creator import CreatorUserRole
 from extensions.ext_storage import storage
 from extensions.storage.opendal_storage import OpenDALStorage
 from graphon.entities import WorkflowStartReason
@@ -24,10 +25,10 @@ from graphon.entities.pause_reason import ExternalWait
 from graphon.enums import WorkflowExecutionStatus
 from graphon.runtime import RuntimeState, VariablePool
 from models.account import Account
-from models.enums import CreatorUserRole, WorkflowRunTriggeredFrom
+from models.enums import WorkflowRunTriggeredFrom
 from models.model import AppMode
 from models.workflow import WorkflowPauseReason, WorkflowRun, WorkflowType
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.external_agents.contracts import EXTERNAL_AGENT_WAIT_TYPE
 from services.workflow_pause_service import load_workflow_pause_snapshot
 

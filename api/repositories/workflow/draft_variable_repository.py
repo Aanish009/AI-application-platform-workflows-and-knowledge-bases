@@ -35,7 +35,6 @@ from models.workflow import (
     WorkflowDraftVariableFile,
     is_system_variable_editable,
 )
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
 from repositories.file.upload_file_repository import lock_and_validate_owned_upload_files_in_session
 from services.errors.file import UploadFileReferenceNotFoundError
 from services.workflow.draft_variables.contracts import (
@@ -59,6 +58,7 @@ from services.workflow.draft_variables.errors import (
     SecretDraftVariableResetError,
     UnreadableDraftVariableError,
 )
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
 from services.workflow_draft_variable_service import WorkflowDraftVariableService
 
 logger = logging.getLogger(__name__)

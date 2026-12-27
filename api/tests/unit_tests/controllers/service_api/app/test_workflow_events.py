@@ -59,9 +59,9 @@ from models.human_input import HumanInputForm
 from models.model import App, AppMode, EndUser
 from models.workflow import Workflow, WorkflowRun, WorkflowType
 from models.workflow import WorkflowType as ModelWorkflowType
-from repositories.api_workflow_node_execution_repository import WorkflowNodeExecutionSnapshot
-from repositories.entities.workflow_pause import WorkflowPauseEntity
 from services.app_generate_service import AppGenerateService
+from services.workflow.node_execution_queries import WorkflowNodeExecutionSnapshot
+from services.workflow.run_entities import WorkflowPauseEntity
 from services.workflow_event_snapshot_service import _build_paused_snapshot_events
 from tests.helpers.unit.config_override import apply_config_overrides
 from tests.unit_tests.core.workflow.knowledge_retrieval_test_utils import make_knowledge_retriever
@@ -94,7 +94,7 @@ def _hitl_service_api_mock_repo_for_run(
     workflow_events_module = sys.modules["controllers.service_api.app.workflow_events"]
     repo = SimpleNamespace(get_workflow_run_by_id_and_tenant_id=lambda **_kwargs: workflow_run)
     monkeypatch.setattr(
-        workflow_events_module.WorkflowRepositoryFactory,
+        workflow_events_module.workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: repo,
     )
@@ -925,7 +925,7 @@ def _workflow_events_mock_repo_for_run(monkeypatch: pytest.MonkeyPatch, workflow
     workflow_events_module = sys.modules["controllers.service_api.app.workflow_events"]
     repo = SimpleNamespace(get_workflow_run_by_id_and_tenant_id=lambda **_kwargs: workflow_run)
     monkeypatch.setattr(
-        workflow_events_module.WorkflowRepositoryFactory,
+        workflow_events_module.workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: repo,
     )

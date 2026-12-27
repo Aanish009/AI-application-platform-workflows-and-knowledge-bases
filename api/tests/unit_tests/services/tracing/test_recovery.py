@@ -51,8 +51,10 @@ from core.app.llm.model_access import ModelRuntimeProfile
 from core.app.task_pipeline.easy_ui_based_generate_task_pipeline import EasyUIBasedGenerateTaskPipeline
 from core.entities.provider_entities import QuotaConfiguration, QuotaUnit, SystemConfiguration
 from domain.tracing.trace_run_agg import TraceInvocation, TraceRunState
+from enums.creator import CreatorUserRole
 from enums.provider import ProviderQuotaType
 from events.event_handlers import update_provider_when_message_created as receiver
+from extensions.application_services import workflow_storage
 from extensions.ext_database import db
 from extensions.tracing import application_tracing_hooks, bind_tracing
 from graphon.enums import WorkflowExecutionStatus
@@ -60,13 +62,12 @@ from graphon.model_runtime.entities.llm_entities import LLMUsage
 from libs.datetime_utils import naive_utc_now
 from models.account import Account, Tenant, TenantAccountJoin, TenantAccountRole
 from models.application_trace import ApplicationTraceInvocation, ApplicationTraceRun
-from models.enums import ConversationFromSource, CreatorUserRole, MessageStatus, WorkflowRunTriggeredFrom
+from models.enums import ConversationFromSource, MessageStatus, WorkflowRunTriggeredFrom
 from models.model import App, AppMode, Conversation, Message, TraceAppConfig
 from models.workflow import WorkflowRun, WorkflowType
 from repositories.app.tracing_config_repository import SQLAlchemyAppTracingConfigRepository
 from repositories.application_trace_repository import ApplicationTraceRepository
 from repositories.trace_record_repository import TraceRecordRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.tracing.adapters import StoredPolicyTraceScopes
 from services.tracing.canonical import CanonicalTraceBuilder
 from services.tracing.collection import AgentTraceSettings, TraceRun
@@ -151,8 +152,8 @@ class ScriptedProvider(TraceProvider[LangfuseConfig]):
 def record_source(sessions: sessionmaker[Session]) -> TraceRecordRepository:
     return TraceRecordRepository(
         sessions,
-        workflow_runs=WorkflowRepositoryFactory.create_api_workflow_run_repository(sessions),
-        node_executions=WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(sessions),
+        workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
         files_url="https://files.test",
         enterprise_details=False,
     )
@@ -227,7 +228,11 @@ def seed(sessions: sessionmaker[Session], name: str, *, capture_content: bool, c
                 },
             )
         )
-    repository = ApplicationTraceRepository(sessions)
+    repository = ApplicationTraceRepository(
+        sessions,
+        workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
+    )
     run = tracing_service(
         repository, record_source(sessions), RecordingEgress([], grpc_target=None), [], AGENT_TRACE_SETTINGS
     ).start(

@@ -22,7 +22,7 @@ project-excludes = [
   "libs/broadcast_channel/redis/test_streams_channel.py",
   "models/test_conversation_message_inputs.py",
   "repositories/test_sqlalchemy_execution_extra_content_repository.py",
-  "repositories/test_sqlalchemy_workflow_node_execution_repository.py",
+  "repositories/workflow/test_node_execution_writer.py",
   "services/auth/test_auth_integration.py",
   "services/dataset_collection_binding.py",
   "services/test_agent_service.py",

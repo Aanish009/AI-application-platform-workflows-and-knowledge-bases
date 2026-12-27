@@ -28,7 +28,7 @@ from models.enums import WorkflowRunTriggeredFrom
 from models.human_input import HumanInputForm
 from models.model import AppMode
 from models.workflow import WorkflowPauseReason, WorkflowRun, WorkflowType
-from repositories.entities.workflow_pause import WorkflowPauseEntity
+from services.workflow.run_entities import WorkflowPauseEntity
 from services.workflow_event_snapshot_service import _build_paused_snapshot_events
 
 
@@ -47,6 +47,10 @@ class _FakePauseEntity(WorkflowPauseEntity):
     @override
     def workflow_execution_id(self) -> str:
         return self.workflow_run_id
+
+    @override
+    def get_pause_reasons(self) -> tuple[()]:
+        return ()
 
     @override
     def get_state(self) -> bytes:

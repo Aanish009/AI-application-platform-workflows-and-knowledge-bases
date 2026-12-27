@@ -11,10 +11,10 @@ from uuid import UUID
 
 from models.enums import CreatorUserRole
 from models.model import AppMode
-from repositories.entities.web_execution import EndUserBusyError
 from services.app_task_service import AppTaskControlService
 from services.end_user_connections.entities import WebConnectionContext
 from services.end_user_connections.errors import ConnectionConflictError, ConnectionError, ConnectionIdentityError
+from services.errors.web_execution import EndUserBusyError
 from services.web_identity_service import WebIdentityError, WebIdentityService
 from services.web_passport_service import (
     WebPassportAccessDeniedError,

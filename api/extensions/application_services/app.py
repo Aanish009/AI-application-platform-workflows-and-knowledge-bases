@@ -7,9 +7,12 @@ from functools import partial
 from sqlalchemy.orm import Session, sessionmaker
 
 from configs import dify_config
+from extensions.application_services import workflow_storage
 from extensions.ext_storage import storage
 from extensions.storage.storage_type import StorageType
 from libs.datetime_utils import naive_utc_now
+from models.model import App, EndUser
+from models.workflow import Workflow
 from repositories.account.repository import SQLAlchemyAccountRepository
 from repositories.agent.agent_app_repository import AgentAppRepository
 from repositories.agent.agent_package_resources import SQLAlchemyAgentPackageResourceRepository
@@ -18,9 +21,9 @@ from repositories.app.console_repository import ConsoleAppRepository
 from repositories.app.dsl_import_repository import DslImportRepository
 from repositories.app.enterprise_app_repository import EnterpriseAppRepository
 from repositories.app.export_repository import AppExportRepository
+from repositories.app.web_workflow_repository import WebWorkflowRepository
 from repositories.app_definition_query_repository import AppDefinitionQueryRepository
 from repositories.trigger.app_repository import SQLAlchemyAppTriggerRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from repositories.workspace.workspace_repository import WorkspaceRepository
 from services.agent.package_resource import AgentPackageResourceImporter
 from services.agent.package_store import RosterAgentPackageImportStore
@@ -40,8 +43,10 @@ from services.app.import_service import AppImportService
 from services.app.query_service import AppDiscoveryService
 from services.app.run_access import AppRunAccessService
 from services.app.run_access_gateway import MemberAppPermissions
+from services.app.web_workflow_service import WebWorkflowService, WorkflowTaskControl
 from services.app.webapp_access_settings import WebAppAccessSettingsService
 from services.app_dsl_service import AppDslService
+from services.app_generate_service import AppGenerateService
 from services.app_package_service import AppPackageService
 from services.app_service import AppService
 from services.app_tracing_config_service import AppTracingConfigService
@@ -69,6 +74,7 @@ class AppServices:
     run_access: AppRunAccessService
     webapp_access_settings: WebAppAccessSettingsService
     console: ConsoleAppService
+    web_workflows: WebWorkflowService[App, EndUser, Workflow]
     enterprise: EnterpriseAppService
     triggers: AppTriggerStore
     trigger_status: AppTriggerService
@@ -101,6 +107,8 @@ def build_app_services(
     *,
     database_client: sessionmaker[Session],
     oauth: OAuthServerService,
+    tasks: WorkflowTaskControl,
+    generation: AppGenerateService,
     recommended_packages: RecommendedAppPackageService,
     agent_packages: RosterAgentPackageExporter,
     workspace_skills: WorkspaceSkillReader,
@@ -162,13 +170,18 @@ def build_app_services(
                 stage_evaluation_cleanup=EvaluationService.stage_target_evaluation_cleanup,
             ),
         ),
+        web_workflows=WebWorkflowService(
+            queries=WebWorkflowRepository(session_factory=database_client),
+            runtime=partial(generation.generate_web_workflow, sessions=database_client),
+            tasks=tasks,
+        ),
         enterprise=EnterpriseAppService(
             apps=EnterpriseAppRepository(
                 session_factory=database_client,
                 app_web_url=dify_config.APP_WEB_URL,
                 service_api_url=dify_config.SERVICE_API_URL,
             ),
-            workflow_runs=WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker=database_client),
+            workflow_runs=workflow_storage.create_api_workflow_run_repository(session_maker=database_client),
             now=naive_utc_now,
         ),
         triggers=triggers,

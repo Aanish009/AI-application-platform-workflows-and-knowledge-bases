@@ -1,5 +1,6 @@
 """Run isolated pipeline nodes and persist debugger outputs through the configured engine adapters."""
 
+import json
 import time
 from collections.abc import Callable, Generator, Sequence
 from typing import TYPE_CHECKING, Any
@@ -15,6 +16,7 @@ from core.workflow.system_variables import (
 from core.workflow.variable_pool_initializer import add_variables_to_pool
 from core.workflow.workflow_entry import WorkflowEntry
 from enterprise.telemetry.draft_trace import enqueue_draft_node_execution_trace
+from enums.creator import CreatorUserRole
 from graphon.engine_events import NodeEvent, NodeRunFailedEvent, NodeRunSucceededEvent
 from graphon.entities import WorkflowNodeExecution
 from graphon.enums import ErrorStrategy, WorkflowNodeExecutionMetadataKey, WorkflowNodeExecutionStatus
@@ -24,16 +26,18 @@ from graphon.nodes.base.node import Node
 from graphon.nodes.container_effects import ContainerAwaitRequest
 from graphon.runtime import VariablePool
 from graphon.variables.variables import Variable
+from graphon.workflow_type_encoder import WorkflowRuntimeTypeConverter
 from libs.datetime_utils import naive_utc_now
 from models import Account
 from models.dataset import Pipeline
 from models.workflow import (
     Workflow,
     WorkflowNodeExecutionModel,
+    WorkflowNodeExecutionTriggeredFrom,
 )
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
 from repositories.knowledge.pipeline_query_repository import get_pipeline_workflow
 from services.file_service import FileService
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
 from services.workflow.persistence import WorkflowNodeExecutionRepository
 from services.workflow_draft_variable_service import DraftVariableSaver, DraftVarLoader
 from services.workflow_run_agg import WorkflowRunAgg
@@ -46,6 +50,45 @@ def _build_seeded_variable_pool(variables: Sequence[Variable]) -> VariablePool:
     variable_pool = VariablePool()
     add_variables_to_pool(variable_pool, variables)
     return variable_pool
+
+
+def _datasource_execution_response(
+    execution: WorkflowNodeExecution, *, pipeline: Pipeline, user: Account
+) -> WorkflowNodeExecutionModel:
+    """Build the immediate debug response even when persistence is asynchronous."""
+    converter = WorkflowRuntimeTypeConverter()
+    model = WorkflowNodeExecutionModel(
+        id=execution.id,
+        tenant_id=pipeline.tenant_id,
+        app_id=pipeline.id,
+        workflow_id=execution.workflow_id,
+        triggered_from=WorkflowNodeExecutionTriggeredFrom.SINGLE_STEP,
+        workflow_run_id=execution.workflow_execution_id,
+        index=execution.index,
+        predecessor_node_id=execution.predecessor_node_id,
+        node_execution_id=execution.node_execution_id,
+        node_id=execution.node_id,
+        node_type=execution.node_type,
+        title=execution.title,
+        inputs=json.dumps(converter.to_json_encodable(execution.inputs)) if execution.inputs is not None else None,
+        process_data=json.dumps(converter.to_json_encodable(execution.process_data))
+        if execution.process_data is not None
+        else None,
+        outputs=json.dumps(converter.to_json_encodable(execution.outputs)) if execution.outputs is not None else None,
+        status=execution.status,
+        error=execution.error,
+        elapsed_time=execution.elapsed_time,
+        execution_metadata=json.dumps(
+            converter.to_json_encodable({key.value: value for key, value in execution.metadata.items()})
+        )
+        if execution.metadata
+        else None,
+        finished_at=execution.finished_at,
+        created_by_role=CreatorUserRole.ACCOUNT,
+        created_by=user.id,
+    )
+    model.created_at = execution.created_at
+    return model
 
 
 class PipelineNodeEngine:
@@ -290,12 +333,9 @@ class PipelineNodeEngine:
         repository = self._writer(pipeline.tenant_id, current_user, pipeline.id)
         repository.save(workflow_node_execution)
 
-        # Convert node_execution to WorkflowNodeExecution after save
-        workflow_node_execution_db_model = self._node_execution_service_repo.get_execution_by_id(
-            workflow_node_execution.id
+        workflow_node_execution_db_model = _datasource_execution_response(
+            workflow_node_execution, pipeline=pipeline, user=current_user
         )
-        if workflow_node_execution_db_model is None:
-            raise ValueError("Workflow node execution not found")
 
         with self._sessions.begin() as session:
             draft_var_saver = DraftVariableSaver(

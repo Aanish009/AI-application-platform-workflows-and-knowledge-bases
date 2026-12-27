@@ -36,8 +36,6 @@ from core.repositories.human_input_repository import (
     HumanInputFormRepositoryImpl,
     HumanInputFormSubmissionRepository,
 )
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.tools.__base.tool_runtime import ToolRuntime
 from core.tools.entities.common_entities import I18nObject
 from core.tools.entities.tool_entities import ToolEntity, ToolIdentity
@@ -62,6 +60,8 @@ from core.workflow.workflow_tool_container_types import WorkflowToolContainerPay
 from core.workflow.workflow_tool_node import DifyWorkflowToolNode
 from dify_app import DifyApp
 from enums import WorkflowKind
+from enums.creator import CreatorUserRole
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.storage.storage_type import StorageType
 from graphon.engine import Engine
 from graphon.engine.command import AbortCommand, InMemoryChannel
@@ -138,9 +138,11 @@ from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.variables.segments import ArrayFileSegment
 from graphon.variables.types import SegmentType
 from models import Account, ToolFile, UploadFile, WorkflowRun
-from models.enums import CreatorUserRole, WorkflowRunTriggeredFrom
+from models.enums import WorkflowRunTriggeredFrom
 from models.model import AppMode
 from models.workflow import WorkflowNodeExecutionModel, WorkflowNodeExecutionTriggeredFrom
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.file_adapters import build_file_service
 from services.file_service import UploadFileCreator
 from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
@@ -1845,7 +1847,9 @@ class TestWorkflowToolEventDeliveryCases:
                 user=user,
                 app_id="outer-app",
                 triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-                files=build_file_service(session_factory=sqlite_session_factory),
+                upload_file=build_workflow_offload_uploader(
+                    files=build_file_service(session_factory=sqlite_session_factory), tenant_id="tenant", user=user
+                ),
             ),
             trace_scope=None,
         )

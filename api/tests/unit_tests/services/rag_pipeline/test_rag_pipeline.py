@@ -44,11 +44,11 @@ from models.dataset import (
 from models.enums import DataSourceType, DocumentCreatedFrom, IndexingStatus
 from models.workflow import Workflow
 from models.workflow import WorkflowType as ModelWorkflowType
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
 from services.file_service import FileService
 from services.knowledge.retrieval.retrieval import KnowledgeRetriever
 from services.rag_pipeline.adapters.node_engine import PipelineNodeEngine
 from services.rag_pipeline.rag_pipeline import RagPipelineService, stream_datasource_node
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
 from services.workflow.persistence import WorkflowNodeExecutionRepository
 from services.workflow_draft_variable_service import DraftVariableSaver
 
@@ -466,7 +466,7 @@ class TestRagPipelineServiceCases:
 
         repo = create_autospec(WorkflowNodeExecutionRepository, instance=True, spec_set=True)
         mocker.patch(
-            "extensions.application_services.rag_pipeline.WorkflowRepositoryFactory.create_workflow_node_execution_repository",
+            "extensions.application_services.rag_pipeline.workflow_writers.create_workflow_node_execution_repository",
             return_value=repo,
         )
         node_execution_reader = create_autospec(DifyAPIWorkflowNodeExecutionRepository, instance=True, spec_set=True)
@@ -503,7 +503,7 @@ class TestRagPipelineServiceCases:
 
         repo = create_autospec(WorkflowNodeExecutionRepository, instance=True, spec_set=True)
         mocker.patch(
-            "extensions.application_services.rag_pipeline.WorkflowRepositoryFactory.create_workflow_node_execution_repository",
+            "extensions.application_services.rag_pipeline.workflow_writers.create_workflow_node_execution_repository",
             return_value=repo,
         )
         node_execution_reader = create_autospec(DifyAPIWorkflowNodeExecutionRepository, instance=True, spec_set=True)

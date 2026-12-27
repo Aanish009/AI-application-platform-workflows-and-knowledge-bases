@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from typing_extensions import TypedDict
 
+from enums.creator import CreatorUserRole
 from graphon.enums import WorkflowExecutionStatus, WorkflowNodeExecutionStatus
 from graphon.graph import Graph
 from graphon.runtime import RuntimeState
@@ -21,7 +22,7 @@ from models.account import Account, Tenant, TenantAccountJoin, TenantAccountRole
 from models.agent import Agent, AgentKind, AgentScope, AgentSource, WorkflowAgentBindingType, WorkflowAgentNodeBinding
 from models.agent_call import AgentCall, AgentCallParentRun
 from models.base import TypeBase
-from models.enums import ConversationFromSource, CreatorUserRole, WorkflowRunTriggeredFrom
+from models.enums import ConversationFromSource, WorkflowRunTriggeredFrom
 from models.external_agent import (
     ExternalAgentCommand,
     ExternalAgentConnectionRevision,
@@ -46,10 +47,7 @@ from models.workflow import (
 )
 from repositories.external_agents.observability_repository import ExternalObservabilityRepository
 from repositories.external_agents.runtime_repository import ExternalRuntimeRepository
-from repositories.sqlalchemy_api_workflow_run_repository import (
-    DifyAPISQLAlchemyWorkflowRunRepository,
-    SentExternalCancellation,
-)
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository, SentExternalCancellation
 from services.external_agents.contracts import EXTERNAL_AGENT_WAIT_TYPE, ExternalOrigin
 from services.external_agents.invocation_agg import ExternalInvocationAgg
 from services.external_agents.invocation_service import ExternalInvocationService
@@ -1610,10 +1608,6 @@ def test_external_result_consumption_mirrors_exact_caller_before_async_history_a
 ) -> None:
     from core.app.app_config.entities import WorkflowUIBasedAppConfig
     from core.app.entities.app_invoke_entities import InvokeFrom, UserFrom, WorkflowAppGenerateEntity
-    from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-    from core.repositories.sqlalchemy_workflow_node_execution_repository import (
-        SQLAlchemyWorkflowNodeExecutionRepository,
-    )
     from graphon.entities import WorkflowNodeExecution
     from graphon.enums import (
         WorkflowNodeExecutionMetadataKey,
@@ -1623,6 +1617,10 @@ def test_external_result_consumption_mirrors_exact_caller_before_async_history_a
         WorkflowType as GraphonWorkflowType,
     )
     from graphon.node_events import NodeRunResult
+    from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+    from repositories.workflow.node_execution_writer import (
+        SQLAlchemyWorkflowNodeExecutionRepository,
+    )
     from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
 
     domain, identity, workflow_id, _ = workflow_domain
@@ -1648,13 +1646,17 @@ def test_external_result_consumption_mirrors_exact_caller_before_async_history_a
                 assert caller.status == execution.status
             self.save(execution)
 
+    from extensions.application_services.workflow_writers import build_workflow_offload_uploader
+
     history = AppendOnlyHistory(
         session_factory=sessions,
         tenant_id=scope.tenant_id,
         user=account,
         app_id=required_id(scope.app_id),
         triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=sessions),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sessions), tenant_id=scope.tenant_id, user=account
+        ),
     )
     entity = WorkflowAppGenerateEntity(
         task_id=uid(),

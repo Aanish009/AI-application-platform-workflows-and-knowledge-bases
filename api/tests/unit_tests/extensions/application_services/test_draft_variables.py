@@ -3,13 +3,13 @@
 from sqlalchemy.orm import Session, sessionmaker
 
 from domain.workflow.draft_variables import DraftOwnerKind
+from extensions.application_services import workflow_storage
 from extensions.application_services.draft_variables import build_draft_variable_services
 from repositories.app.console_repository import ConsoleAppRepository
 from repositories.app.draft_definition_repository import SQLAlchemyAppDraftDefinitionRepository
 from repositories.knowledge.rag_pipeline_repository import SQLAlchemyPipelineDraftOwnerRepository
 from repositories.snippet.draft_owner_repository import SQLAlchemySnippetDraftOwnerRepository
 from repositories.workflow.draft_variable_repository import SQLAlchemyDraftVariableRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.app.draft_definition_service import AppDraftDefinitionService
 from tests.helpers.unit.services.draft_variable_fakes import RecordingObjectStorage, storage_over
 
@@ -17,7 +17,7 @@ from tests.helpers.unit.services.draft_variable_fakes import RecordingObjectStor
 def test_each_owner_gets_its_own_service_over_one_shared_repository(
     sqlite_session_factory: sessionmaker[Session],
 ) -> None:
-    node_executions = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(sqlite_session_factory)
+    node_executions = workflow_storage.create_api_workflow_node_execution_repository(sqlite_session_factory)
     storage = storage_over(RecordingObjectStorage())
     console_apps = ConsoleAppRepository(session_factory=sqlite_session_factory)
 

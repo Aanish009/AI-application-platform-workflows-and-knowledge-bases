@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.orm import Session
@@ -32,6 +32,7 @@ from services.end_user_connection_execution_adapters import (
     prepare_web_connection_execution,
 )
 from services.errors.app import (
+    IsDraftWorkflowError,
     PinnedWorkflowVersionNotAllowedError,
     QuotaExceededError,
     TriggerWorkflowServiceModeUnavailableError,
@@ -145,6 +146,7 @@ class AppGenerateService:
         root_node_id: str | None = None,
         streamed_run_id: str | None = None,
         stream_idle_timeout: float | None = None,
+        web_workflow_loader: Callable[[str | None], Workflow | None] | None = None,
     ):
         """
         App Content Generate
@@ -180,6 +182,7 @@ class AppGenerateService:
                 request_id=request_id,
                 streamed_run_id=streamed_run_id,
                 stream_idle_timeout=stream_idle_timeout,
+                web_workflow_loader=web_workflow_loader,
             ),
         )
         if (
@@ -203,6 +206,31 @@ class AppGenerateService:
                 # A preference write must not fail an already accepted execution.
                 logger.warning("Failed to record personal WebApp usage for App %s", app_model.id)
         return result
+
+    def generate_web_workflow(
+        self,
+        *,
+        app_model: App,
+        user: EndUser,
+        args: Mapping[str, Any],
+        load_workflow: Callable[[str | None], Workflow | None],
+        sessions: Callable[[], Session],
+    ) -> Iterator[str]:
+        """Dispatch an admitted WebApp through normal quota, connection and usage checks.
+
+        Only the current publication is eligible. Its scoped read finishes before
+        dispatch and lookup failures follow the normal quota refund path.
+        """
+        with sessions() as session:
+            return self.generate(
+                app_model=app_model,
+                user=user,
+                args=args,
+                invoke_from=InvokeFrom.WEB_APP,
+                session=session,
+                streaming=True,
+                web_workflow_loader=load_workflow,
+            )
 
     @staticmethod
     def _pinned_workflow_id(app_model: App, args: Mapping[str, Any], invoke_from: InvokeFrom) -> str | None:
@@ -266,6 +294,7 @@ class AppGenerateService:
         request_id: str,
         streamed_run_id: str | None = None,
         stream_idle_timeout: float | None = None,
+        web_workflow_loader: Callable[[str | None], Workflow | None] | None = None,
     ):
         # Passed only when given, so every other caller makes the call it made before.
         idle_timeout = {} if stream_idle_timeout is None else {"idle_timeout": stream_idle_timeout}
@@ -428,7 +457,14 @@ class AppGenerateService:
                 )
             case AppMode.WORKFLOW:
                 workflow_id = self._pinned_workflow_id(app_model, args, invoke_from)
-                workflow = self._get_workflow(app_model, invoke_from, workflow_id, session=session)
+                if web_workflow_loader is not None and invoke_from == InvokeFrom.WEB_APP:
+                    workflow = web_workflow_loader(None)
+                    if workflow is None:
+                        raise WorkflowNotPublishedError()
+                    if workflow.version == Workflow.VERSION_DRAFT:
+                        raise IsDraftWorkflowError()
+                else:
+                    workflow = self._get_workflow(app_model, invoke_from, workflow_id, session=session)
                 if invoke_from == InvokeFrom.DEBUGGER:
                     if not isinstance(user, Account):
                         raise ValueError("Builder tests require an Account.")

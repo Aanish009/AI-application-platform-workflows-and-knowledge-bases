@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from core.db.session_factory import session_factory
 from core.rag.index_processor.index_processor import IndexProcessorFactory
 from core.workflow.file_reference import resolve_local_file_record_id
+from extensions.application_services import workflow_storage
 from extensions.application_services.data_sources import build_website_crawl_retention_for_worker
 from extensions.ext_storage import storage
 from models import WorkflowType
@@ -39,7 +40,6 @@ from models.file_scan import FileScanPolicy
 from models.model import Tag, TagBinding
 from models.workflow import Workflow
 from repositories.file.upload_file_repository import UploadFileRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.app_storage_cleanup_service import cleanup_workflow_execution_storage
 from services.dataset_knowledge_fs_upgrade_file_lease import reserve_upgrade_file_cleanup
 from services.file_adapters import build_upload_file_reclaimer
@@ -265,8 +265,8 @@ def _delete_pipeline(*, tenant_id: str, pipeline_id: str) -> None:
 
     cleanup_workflow_execution_storage(tenant_id, pipeline_id)
     sessions = session_factory.get_session_maker()
-    nodes = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(sessions)
-    runs = WorkflowRepositoryFactory.create_api_workflow_run_repository(sessions)
+    nodes = workflow_storage.create_api_workflow_node_execution_repository(sessions)
+    runs = workflow_storage.create_api_workflow_run_repository(sessions)
     nodes.delete_executions_by_app(tenant_id=tenant_id, app_id=pipeline_id, batch_size=_DELETE_BATCH_SIZE)
     runs.delete_runs_by_app(tenant_id=tenant_id, app_id=pipeline_id, batch_size=_DELETE_BATCH_SIZE)
 

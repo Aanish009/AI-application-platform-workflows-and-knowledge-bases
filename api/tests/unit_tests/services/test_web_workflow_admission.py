@@ -23,17 +23,18 @@ from core.app.entities.app_invoke_entities import (
 )
 from core.app.file_access import get_current_file_access_scope
 from core.workflow.file_reference import build_file_reference
+from enums.creator import CreatorUserRole
 from graphon.enums import WorkflowExecutionStatus
 from graphon.file import File, FileTransferMethod, FileType
 from graphon.variables.input_entities import VariableEntity, VariableEntityType
 from models.account import Account, AccountStatus
 from models.end_user_connection import EndUserConnection
-from models.enums import CreatorUserRole, CustomizeTokenStrategy, EndUserType
+from models.enums import CustomizeTokenStrategy, EndUserType
 from models.model import App, AppMode, EndUser, Site, UploadFile
 from models.workflow import Workflow, WorkflowRun, WorkflowType
-from repositories.entities.web_execution import WebExecutionResourcesChangedError
 from repositories.web_migration_repository import WebMigrationRepository
 from services.app.file_input_defaults import grant_file_default_access
+from services.errors.web_execution import WebExecutionResourcesChangedError
 from services.web_migration_service import GuestMigrationNotReadyError
 from services.web_workflow_admission import WebWorkflowEntity, web_workflow_launch, web_workflow_worker
 from tests.helpers.unit.model_factories import make_upload_file
@@ -539,11 +540,11 @@ def test_failed_admission_marks_unstarted_message_as_error(admission: Admission)
 
 
 def test_engine_persistence_completes_the_admitted_run_without_losing_task_identity(admission: Admission) -> None:
-    from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
     from graphon.enums import WorkflowType as RuntimeWorkflowType
     from libs.datetime_utils import naive_utc_now
     from models.enums import WorkflowRunTriggeredFrom
     from repositories.entities.workflow_execution import WorkflowExecution
+    from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
 
     with admission.launch():
         pass

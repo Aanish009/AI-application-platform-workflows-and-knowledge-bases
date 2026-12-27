@@ -16,6 +16,7 @@ from core.helper import encrypter
 from domain.workflow.draft_variables import DraftVariableGroup
 from enums import WorkflowKind
 from enums.creator import CreatorUserRole
+from extensions.application_services import workflow_storage
 from factories import variable_factory
 from graphon.enums import WorkflowNodeExecutionStatus
 from graphon.variables.segments import IntegerSegment, NoneSegment, SecretSegment, Segment, StringSegment
@@ -33,7 +34,6 @@ from repositories.workflow.draft_variable_repository import (
     _to_json_value,
     find_draft_workflow_id,
 )
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.workflow.draft_variables.contracts import DraftVariablePatch, DraftVariableScope
 from services.workflow.draft_variables.errors import (
     DraftVariableNotEditableError,
@@ -189,7 +189,7 @@ def _repository(
 ) -> SQLAlchemyDraftVariableRepository:
     return SQLAlchemyDraftVariableRepository(
         session_factory=session_factory,
-        node_executions=WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(session_factory),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(session_factory),
         file_access=DatabaseFileAccessController(),
         storage=storage_over(object_storage),
     )

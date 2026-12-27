@@ -48,7 +48,7 @@ from graphon.model_runtime.errors.invoke import InvokeBadRequestError
 from models.enums import MessageFileBelongsTo
 from models.model import App, AppMode, Message, MessageAnnotation, MessageFile
 from repositories.conversation_access import ConversationAccessDeniedError, require_web_message_owner
-from repositories.entities.web_execution import EndUserBusyError
+from services.errors.web_execution import EndUserBusyError
 
 if TYPE_CHECKING:
     from graphon.file import File

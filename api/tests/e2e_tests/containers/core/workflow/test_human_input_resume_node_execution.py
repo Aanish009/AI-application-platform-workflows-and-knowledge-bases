@@ -10,8 +10,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.app.app_config.entities import WorkflowUIBasedAppConfig
 from core.app.entities.app_invoke_entities import InvokeFrom, UserFrom, WorkflowAppGenerateEntity
 from core.repositories.human_input_repository import HumanInputFormRepository, HumanInputFormRepositoryImpl
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.nodes.human_input.callback import (
     DifyHITLCallback,
 )
@@ -19,6 +17,7 @@ from core.workflow.nodes.human_input.entities import HumanInputNodeData, UserAct
 from core.workflow.nodes.human_input.enums import HumanInputFormStatus
 from core.workflow.system_variables import build_system_variables
 from enums.creator import CreatorUserRole
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from graphon.engine import Engine
 from graphon.engine.command import InMemoryChannel
 from graphon.enums import WorkflowType
@@ -38,6 +37,8 @@ from models.human_input import HumanInputDelivery, HumanInputForm, HumanInputFor
 from models.model import App, AppMode, IconType
 from models.workflow import Workflow, WorkflowNodeExecutionModel, WorkflowNodeExecutionTriggeredFrom, WorkflowRun
 from models.workflow import WorkflowType as ModelWorkflowType
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.file_adapters import build_file_service
 from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
 from services.workflow_run_index import WorkflowRunIndex
@@ -265,7 +266,9 @@ class TestHumanInputResumeNodeExecutionIntegration:
         )
         node_execution_repo = SQLAlchemyWorkflowNodeExecutionRepository(
             session_factory=session_factory,
-            files=build_file_service(session_factory=session_factory),
+            upload_file=build_workflow_offload_uploader(
+                files=build_file_service(session_factory=session_factory), tenant_id=self.tenant.id, user=self.account
+            ),
             tenant_id=self.tenant.id,
             user=self.account,
             app_id=self.app.id,

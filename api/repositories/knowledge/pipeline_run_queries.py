@@ -12,11 +12,11 @@ from fields.workflow_run_fields import (
     workflow_run_response_source,
 )
 from models.enums import WorkflowRunTriggeredFrom
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
-from repositories.api_workflow_run_repository import APIWorkflowRunRepository
 from repositories.knowledge.pipeline_query_repository import get_pipeline_workflow, require_pipeline
 from services.errors.app import WorkflowNotFoundError
 from services.rag_pipeline.entity.workflow import PipelineScope
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
+from services.workflow.run_repository import APIWorkflowRunRepository
 from services.workflow_node_execution_trace_service import assemble_workflow_node_execution_traces
 
 

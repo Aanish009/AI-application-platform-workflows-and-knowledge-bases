@@ -49,12 +49,12 @@ from core.app.layers.pause_state_persist_layer import (
 from core.app.workflow.file_runtime import DifyWorkflowFileRuntime
 from core.human_input_v2.resolved_form import ResolvedForm
 from core.human_input_v2.shared.values import RecipientId, TenantId
-from core.repositories import SQLAlchemyWorkflowExecutionRepository, SQLAlchemyWorkflowNodeExecutionRepository
 from core.tools.tool_file_manager import ToolFileManager
 from core.workflow.file_reference import build_file_reference
 from core.workflow.node_runtime import resolve_dify_run_context
 from core.workflow.system_variables import SystemVariableKey, get_system_text
 from enums.creator import CreatorUserRole
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.tracing import ExecutionTraceScopes, bind_tracing, create_trace_scope
 from graphon.engine.filter import ResponseStreamFilter
 from graphon.engine.layer import Layer
@@ -74,6 +74,8 @@ from models.workflow import Workflow, WorkflowKind, WorkflowNodeExecutionTrigger
 from repositories.entities.workflow_execution import WorkflowExecutionIdentity
 from repositories.human_input_v2.form_repository import Form, FormCreateParams
 from repositories.human_input_v2.sqlalchemy_form_repository import SQLAlchemyFormRepository
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.agent_calls.contracts import ParentScope, ParentSurface, PrincipalKind
 from services.agent_calls.files import RunFileOwner
 from services.file_adapters import build_file_service
@@ -265,7 +267,9 @@ def _repositories(
             user=end_user,
             app_id=app.id,
             triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-            files=build_file_service(session_factory=sqlite_session_factory),
+            upload_file=build_workflow_offload_uploader(
+                files=build_file_service(session_factory=sqlite_session_factory), tenant_id=app.tenant_id, user=end_user
+            ),
         ),
     )
 
@@ -1602,11 +1606,11 @@ class TestAppGeneratorExtraCases:
                 lambda **kwargs: app_config,
             )
             monkeypatch.setattr(
-                "core.app.apps.workflow.app_generator.WorkflowRepositoryFactory.create_workflow_execution_repository",
+                "core.app.apps.workflow.app_generator.workflow_writers.create_workflow_execution_repository",
                 lambda **kwargs: run.repository_session_makers.append(kwargs["session_factory"]) or SimpleNamespace(),
             )
             monkeypatch.setattr(
-                "core.app.apps.workflow.app_generator.WorkflowRepositoryFactory.create_workflow_node_execution_repository",
+                "core.app.apps.workflow.app_generator.workflow_writers.create_workflow_node_execution_repository",
                 lambda **kwargs: run.repository_session_makers.append(kwargs["session_factory"]) or SimpleNamespace(),
             )
             monkeypatch.setattr(

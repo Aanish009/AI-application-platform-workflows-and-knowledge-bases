@@ -302,15 +302,15 @@ class EnterpriseOtelTrace:
 
         from sqlalchemy.orm import sessionmaker
 
+        from extensions.application_services import workflow_storage
         from extensions.ext_database import db
         from graphon.enums import WorkflowNodeExecutionMetadataKey
-        from repositories.workflow.factory import WorkflowRepositoryFactory
 
         metadata = self._metadata(workflow_info)
         tenant_id, app_id, user_id = self._context_ids(workflow_info, metadata)
 
         try:
-            repository = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(
+            repository = workflow_storage.create_api_workflow_node_execution_repository(
                 sessionmaker(bind=db.engine, expire_on_commit=False)
             )
             rows = repository.get_executions_by_workflow_run(

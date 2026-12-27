@@ -29,10 +29,10 @@ from models.workflow import (
     WorkflowRun,
     WorkflowType,
 )
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.errors.app import IsDraftWorkflowError, WorkflowHashNotEqualError, WorkflowNotFoundError
 from services.errors.file import UploadFileReferenceNotFoundError
 from services.errors.workflow_service import DraftWorkflowDeletionError, WorkflowInUseError

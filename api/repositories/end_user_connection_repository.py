@@ -36,7 +36,6 @@ from models.tools import ToolOAuthSystemClient, ToolOAuthTenantClient
 from models.types import StringUUID
 from models.workflow import Workflow
 from repositories.end_user_execution_lock import lock_end_user
-from repositories.entities.web_execution import EndUserBusyError
 from services.consumer_service import (
     ConsumerConnectionGroup,
     ConsumerConnectionKey,
@@ -75,6 +74,7 @@ from services.end_user_connections.revision import (
 )
 from services.end_user_connections.selections import SavedConnectionSelection
 from services.errors.conversation import ConversationNotExistsError
+from services.errors.web_execution import EndUserBusyError
 from services.workflow.tool_credentials import (
     get_tool_authorization_requirements,
     get_tool_connection_requirements,

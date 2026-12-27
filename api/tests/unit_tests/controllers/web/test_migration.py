@@ -1540,7 +1540,7 @@ def test_chatbot_admission_preserves_trusted_app_default_file_grants(harness: Cl
     from core.workflow.file_reference import build_file_reference
     from graphon.file import File, FileTransferMethod, FileType
     from models.enums import CreatorUserRole
-    from repositories.entities.web_execution import WebExecutionResourcesChangedError
+    from services.errors.web_execution import WebExecutionResourcesChangedError
     from tests.helpers.unit.model_factories import make_upload_file
 
     base = harness.oauth.base

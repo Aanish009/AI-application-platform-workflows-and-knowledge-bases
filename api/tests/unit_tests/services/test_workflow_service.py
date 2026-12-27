@@ -20,8 +20,6 @@ from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 from sqlalchemy.sql.elements import ClauseElement
 from typing_extensions import TypedDict
 
-from core.repositories.celery_workflow_node_execution_repository import CeleryWorkflowNodeExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.human_input_adapter import (
     EmailDeliveryConfig,
     EmailDeliveryMethod,
@@ -36,12 +34,11 @@ from core.workflow.nodes.agent_v2.session_store import WorkflowAgentWorkspaceSto
 from core.workflow.nodes.human_input.entities import HumanInputNodeData
 from core.workflow.system_variables import SystemVariableKey, get_system_text
 from enums import CloudPlan, DeploymentEdition
+from extensions.application_services import workflow_storage, workflow_writers
 from extensions.application_services.agent_retirement import retire_unowned_workflow_agents
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.ext_database import db
 from extensions.ext_redis import RedisClientWrapper
-from extensions.logstore.repositories.logstore_workflow_node_execution_repository import (
-    LogstoreWorkflowNodeExecutionRepository,
-)
 from graphon.engine_events import (
     NodeEvent,
     NodeRunFailedEvent,
@@ -94,7 +91,11 @@ from models.workflow import (
     WorkflowNodeExecutionTriggeredFrom,
     WorkflowType,
 )
-from repositories.workflow.factory import WorkflowRepositoryFactory
+from repositories.workflow.celery_node_execution_writer import CeleryWorkflowNodeExecutionRepository
+from repositories.workflow.logstore.node_execution_writer import (
+    LogstoreWorkflowNodeExecutionWriter,
+)
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services import workflow_service as workflow_service_module
 from services.billing_client import billing
 from services.errors.app import IsDraftWorkflowError, TriggerNodeLimitExceededError, WorkflowHashNotEqualError
@@ -3078,7 +3079,7 @@ class TestWorkflowServiceCases:
                 patch("services.workflow_service.DraftVarLoader"),
                 patch("services.workflow_service.WorkflowEntry.single_step_run") as mock_run,
                 patch.object(
-                    WorkflowRepositoryFactory,
+                    workflow_writers,
                     "create_workflow_node_execution_repository",
                 ) as create_node_repository,
                 patch("services.workflow_service.DraftVariableSaver") as mock_saver_cls,
@@ -3263,7 +3264,7 @@ class TestWorkflowServiceCases:
             [
                 SQLAlchemyWorkflowNodeExecutionRepository,
                 CeleryWorkflowNodeExecutionRepository,
-                LogstoreWorkflowNodeExecutionRepository,
+                LogstoreWorkflowNodeExecutionWriter,
             ],
         )
         @pytest.mark.parametrize("status", [WorkflowNodeExecutionStatus.SUCCEEDED, WorkflowNodeExecutionStatus.FAILED])
@@ -3274,7 +3275,7 @@ class TestWorkflowServiceCases:
             config_overrides: Callable[..., None],
             repository_type: type[SQLAlchemyWorkflowNodeExecutionRepository]
             | type[CeleryWorkflowNodeExecutionRepository]
-            | type[LogstoreWorkflowNodeExecutionRepository],
+            | type[LogstoreWorkflowNodeExecutionWriter],
             status: WorkflowNodeExecutionStatus,
         ) -> None:
             app = TestWorkflowAssociatedDataFactory.create_app()
@@ -3317,11 +3318,11 @@ class TestWorkflowServiceCases:
             logstore.execute_sql.side_effect = lambda **_kwargs: logstore_records[-1:]
             with (
                 patch(
-                    "extensions.logstore.repositories.logstore_workflow_node_execution_repository.AliyunLogStore",
+                    "repositories.workflow.logstore.node_execution_writer.AliyunLogStore",
                     return_value=logstore,
                 ),
                 patch(
-                    "extensions.logstore.repositories.logstore_api_workflow_node_execution_repository.AliyunLogStore",
+                    "repositories.workflow.logstore.node_execution_repository.AliyunLogStore",
                     return_value=logstore,
                 ),
             ):
@@ -3331,17 +3332,18 @@ class TestWorkflowServiceCases:
                     user=account,
                     app_id=app.id,
                     triggered_from=WorkflowNodeExecutionTriggeredFrom.SINGLE_STEP,
-                    files=build_file_service(session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)),
+                    upload_file=build_workflow_offload_uploader(
+                        files=build_file_service(
+                            session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)
+                        ),
+                        tenant_id=app.tenant_id,
+                        user=account,
+                    ),
                 )
-                if repository_type is LogstoreWorkflowNodeExecutionRepository:
-                    config_overrides(
-                        API_WORKFLOW_NODE_EXECUTION_REPOSITORY=(
-                            "extensions.logstore.repositories.logstore_api_workflow_node_execution_repository."
-                            "LogstoreAPIWorkflowNodeExecutionRepository"
-                        )
-                    )
+                if repository_type is LogstoreWorkflowNodeExecutionWriter:
+                    config_overrides(WORKFLOW_NODE_EXECUTION_STORAGE_BACKEND="logstore")
                     service._node_execution_service_repo = (
-                        WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(
+                        workflow_storage.create_api_workflow_node_execution_repository(
                             session_maker=sessionmaker(sqlite_engine)
                         )
                     )
@@ -3400,14 +3402,14 @@ class TestWorkflowServiceCases:
                     side_effect=lambda **kwargs: (node, node_events(kwargs["variable_pool"])),
                 ),
                 patch.object(
-                    WorkflowRepositoryFactory,
+                    workflow_writers,
                     "create_workflow_node_execution_repository",
                     return_value=repository,
                 ),
                 patch("services.workflow_service.DraftVariableSaver"),
                 patch("services.workflow_service.enqueue_draft_node_execution_trace"),
                 patch(
-                    "core.repositories.celery_workflow_node_execution_repository.save_workflow_node_execution_task.delay"
+                    "repositories.workflow.celery_node_execution_writer.save_workflow_node_execution_task.delay"
                 ) as async_save,
             ):
                 result = service.run_draft_workflow_node(
@@ -3443,7 +3445,7 @@ class TestWorkflowServiceCases:
                 assert async_save.call_args.kwargs["execution_data"]["status"] == status
             else:
                 async_save.assert_not_called()
-            if repository_type is LogstoreWorkflowNodeExecutionRepository:
+            if repository_type is LogstoreWorkflowNodeExecutionWriter:
                 assert len(logstore_records) == 1
                 assert logstore_records[0]["status"] == status
 
@@ -4005,7 +4007,9 @@ class TestWorkflowAgentPreviewIdentityCases:
             account,
             app_id,
             WorkflowNodeExecutionTriggeredFrom.SINGLE_STEP,
-            files=build_file_service(session_factory=sessions),
+            upload_file=build_workflow_offload_uploader(
+                files=build_file_service(session_factory=sessions), tenant_id=tenant_id, user=account
+            ),
         )
         observed_created_at = []
         execution_ids: list[str] = []
@@ -4113,7 +4117,7 @@ class TestWorkflowAgentPreviewIdentityCases:
             ),
             patch.object(DifyAgentNode, "run", events),
             patch.object(
-                WorkflowRepositoryFactory,
+                workflow_writers,
                 "create_workflow_node_execution_repository",
                 return_value=repository,
             ),

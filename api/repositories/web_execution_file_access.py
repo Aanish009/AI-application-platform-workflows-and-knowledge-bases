@@ -10,7 +10,7 @@ from graphon.file import File, FileTransferMethod
 from models.enums import CreatorUserRole
 from models.model import EndUser, UploadFile
 from models.tools import ToolFile
-from repositories.entities.web_execution import WebExecutionResourcesChangedError
+from services.errors.web_execution import WebExecutionResourcesChangedError
 
 
 def execution_file_references(value: object) -> tuple[frozenset[str], frozenset[str]]:

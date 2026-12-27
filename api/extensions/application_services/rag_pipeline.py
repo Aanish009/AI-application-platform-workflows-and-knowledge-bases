@@ -12,11 +12,11 @@ from core.plugin.impl.agent import PluginAgentClient
 from core.plugin.impl.datasource import PluginDatasourceManager
 from core.plugin.impl.plugin import PluginInstaller
 from core.plugin.impl.tool import PluginToolManager
+from extensions.application_services import workflow_storage, workflow_writers
 from extensions.ext_redis import RedisClientWrapper
 from machinery.context import RequestContext
 from models import Account
 from models.workflow import WorkflowNodeExecutionTriggeredFrom
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
 from repositories.data_source.credential_repository import SQLAlchemyDatasourceCredentialRepository
 from repositories.knowledge.dataset_repository import SQLAlchemyDatasetRepository
 from repositories.knowledge.pipeline_dsl_import_store import RedisPipelineDslImportStore
@@ -28,7 +28,6 @@ from repositories.knowledge.rag_pipeline_repository import (
     DatasetPipelineConversionRepository,
     SQLAlchemyPipelineDslRepository,
 )
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.app_task_service import AppTaskControlService
 from services.credentials.query import CredentialQuery
 from services.data_source.credential_gateway import ActorAwareDatasourceCredentialGateway
@@ -68,6 +67,7 @@ from services.rag_pipeline.rag_pipeline_transform_service import RagPipelineTran
 from services.rag_pipeline.runs import PipelineRuns
 from services.rag_pipeline.workflows import PipelineWorkflows, RetireWorkflowAgents
 from services.tools.builtin_tools_manage_service import BuiltinToolManageService
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
 
 
 def build_rag_pipeline_service(*, session: Session) -> RagPipelineService:
@@ -82,7 +82,7 @@ def build_pipeline_node_engine(
     session: Session,
 ) -> PipelineNodeEngine:
     def writer(tenant_id: str, account: Account, app_id: str):
-        return WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+        return workflow_writers.create_workflow_node_execution_repository(
             sessions, tenant_id, account, app_id, WorkflowNodeExecutionTriggeredFrom.SINGLE_STEP, files=files
         )
 
@@ -120,7 +120,7 @@ def build_knowledge_pipeline_services(
 ) -> KnowledgePipelineServices:
     """Share workflow storage and execution across console and dataset API use cases."""
     credentials = SQLAlchemyDatasourceCredentialRepository(session_factory=sessions)
-    nodes = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(sessions)
+    nodes = workflow_storage.create_api_workflow_node_execution_repository(sessions)
     engine = PipelineExecutionGateway(
         sessions,
         generator,
@@ -199,7 +199,7 @@ def build_knowledge_pipeline_services(
         ),
         runs=PipelineRuns(
             engine,
-            PipelineRunQueries(sessions, WorkflowRepositoryFactory.create_api_workflow_run_repository(sessions), nodes),
+            PipelineRunQueries(sessions, workflow_storage.create_api_workflow_run_repository(sessions), nodes),
         ),
         catalog=RagPipelineManageService(
             datasources.fetch_datasource_providers,

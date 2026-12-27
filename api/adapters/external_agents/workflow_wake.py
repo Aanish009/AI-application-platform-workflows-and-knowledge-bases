@@ -257,10 +257,10 @@ class DifyExternalWorkflowWake:
         frozen inputs and metadata. Replay replaces totals without another Send;
         unavailable usage cannot change business status or inferred token use.
         """
+        from extensions.application_services import workflow_writers
         from graphon.entities import WorkflowNodeExecution
         from models.account import Account
         from models.workflow import WorkflowNodeExecutionTriggeredFrom
-        from repositories.workflow.factory import WorkflowRepositoryFactory
         from services.workflow_draft_variable_service import DraftVariableSaver
 
         job = invocation.job.get("_node_debug")
@@ -366,7 +366,7 @@ class DifyExternalWorkflowWake:
                 )
             if account is None:
                 return True
-            repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+            repository = workflow_writers.create_workflow_node_execution_repository(
                 session_factory=self._sessions,
                 tenant_id=scope.tenant_id,
                 user=account,

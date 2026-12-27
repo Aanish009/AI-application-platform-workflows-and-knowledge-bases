@@ -29,7 +29,6 @@ from models.human_input import (
     RecipientType,
 )
 from models.model import App, AppMode, EndUser, UploadFile
-from repositories.api_workflow_run_repository import APIWorkflowRunRepository
 from repositories.workflow.human_input.file_upload_repository import SQLAlchemyHumanInputFileUploadRepository
 from services.entities.upload_file import FileUploadActor, UploadFileRecord
 from services.file_service import FileService
@@ -43,6 +42,7 @@ from services.human_input_file_upload_service import (
 )
 from services.human_input_service import FormNotFoundError, FormSubmittedError
 from services.remote_file_service import RemoteFileService, RemoteFileUploadResult
+from services.workflow.run_repository import APIWorkflowRunRepository
 
 
 def _active_form(

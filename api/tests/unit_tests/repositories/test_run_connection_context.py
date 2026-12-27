@@ -10,14 +10,15 @@ from context.connection_execution import (
     ExecutionConnectionSelection,
     WorkspaceConnectionScope,
 )
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
+from enums.creator import CreatorUserRole
 from graphon.entities import WorkflowExecution as LegacyExecution
 from graphon.enums import WorkflowExecutionStatus, WorkflowType
 from models.account import Account
-from models.enums import CreatorUserRole, EndUserType, WorkflowRunTriggeredFrom
+from models.enums import EndUserType, WorkflowRunTriggeredFrom
 from models.model import EndUser
 from models.workflow import WorkflowRun
 from repositories.entities.workflow_execution import WorkflowExecution
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
 from tasks.workflow_execution_tasks import _create_workflow_run_from_execution, _update_workflow_run_from_execution
 
 
@@ -76,7 +77,6 @@ def test_run_choices_survive_updates_and_legacy_payloads(
         assert run is not None
         assert run.connection_context is not None
         assert ConnectionExecutionContext.model_validate_json(run.connection_context) == execution.connection_context
-        assert repository._to_domain_model(run).connection_context == execution.connection_context
         assert "connection_context" not in run.to_dict()
 
 
@@ -182,8 +182,8 @@ def test_logstore_keeps_the_same_secret_free_run_snapshot(
     sqlite_session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from extensions.logstore.repositories import logstore_workflow_execution_repository as logstore
-    from extensions.logstore.repositories.logstore_api_workflow_run_repository import _dict_to_workflow_run
+    from repositories.workflow.logstore import execution_writer as logstore
+    from repositories.workflow.logstore.records import workflow_run_from_log
 
     monkeypatch.setattr(logstore.AliyunLogStore, "_instance", None)
     monkeypatch.setattr(logstore.AliyunLogStore, "_initialized", False)
@@ -195,7 +195,7 @@ def test_logstore_keeps_the_same_secret_free_run_snapshot(
         tenant_id="tenant", app_id="app", type=EndUserType.BROWSER, account_id="account", session_id="browser"
     )
     user.id = "user"
-    repository = logstore.LogstoreWorkflowExecutionRepository(
+    repository = logstore.LogstoreWorkflowExecutionWriter(
         session_factory=sqlite_session_factory,
         tenant_id="tenant",
         user=user,
@@ -205,7 +205,7 @@ def test_logstore_keeps_the_same_secret_free_run_snapshot(
     payload = dict(repository._to_logstore_model(execution, log_version=1))
     assert execution.connection_context is not None
     assert payload["connection_context"] == execution.connection_context.model_dump_json()
-    run = _dict_to_workflow_run(payload)
+    run = workflow_run_from_log(payload)
     assert run.connection_context == payload["connection_context"]
 
 
@@ -289,7 +289,8 @@ def test_async_legacy_run_can_initialize_snapshot_and_remains_immutable(executio
     _update_workflow_run_from_execution(run, execution)
     assert execution.connection_context is not None
     assert run.connection_context == execution.connection_context.model_dump_json()
-    assert run.status == WorkflowExecutionStatus.SUCCEEDED
+    # Async snapshots may fill the payload but cannot advance the SQL control state.
+    assert run.status == legacy.status
     _update_workflow_run_from_execution(run, legacy)
     assert run.connection_context == execution.connection_context.model_dump_json()
     changed = execution.model_copy(

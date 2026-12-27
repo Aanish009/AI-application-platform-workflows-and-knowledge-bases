@@ -44,6 +44,7 @@ from core.human_input_v2.shared.values import TenantId
 from core.workflow.nodes.human_input.entities import FormDefinition
 from core.workflow.nodes.human_input.enums import HumanInputFormStatus, ValueSourceType
 from core.workflow.nodes.human_input_v2.entities import Initiator
+from enums.creator import CreatorUserRole
 from extensions.ext_application_services import ApplicationServices
 from extensions.ext_storage import Storage
 from extensions.storage.opendal_storage import OpenDALStorage
@@ -54,7 +55,7 @@ from graphon.variables.segments import ArrayFileSegment, FileSegment
 from libs.datetime_utils import naive_utc_now
 from libs.external_api import ExternalApi
 from models.account import TenantAccountJoin, TenantAccountRole
-from models.enums import CreatorUserRole, EndUserType, WorkflowRunTriggeredFrom
+from models.enums import EndUserType, WorkflowRunTriggeredFrom
 from models.human_input import HumanInputForm as LegacyForm
 from models.human_input import HumanInputFormRecipient as LegacyRecipient
 from models.human_input import RecipientType
@@ -69,7 +70,7 @@ from repositories.human_input_v2.recipient_repository import EndUserRecipientSub
 from repositories.human_input_v2.sqlalchemy_delivery_repository import SQLAlchemyDeliveryRepository
 from repositories.human_input_v2.sqlalchemy_form_repository import SQLAlchemyFormRepository
 from repositories.human_input_v2.sqlalchemy_recipient_repository import SQLAlchemyRecipientRepository
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from tasks.app_generate.workflow_execute_task import resume_app_execution
 from tests.helpers.unit.model_factories import make_account, make_app, make_tenant
 
@@ -154,7 +155,7 @@ def approval(
 ) -> Iterator[Approval]:
     checkpoint_storage = Storage()
     checkpoint_storage.storage_runner = OpenDALStorage(scheme="fs", root=str(tmp_path))
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage", checkpoint_storage)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage", checkpoint_storage)
     version = request.param
     tenant = make_tenant(tenant_id=str(uuid4()))
     owner = make_account(account_id=str(uuid4()))

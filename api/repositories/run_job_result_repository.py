@@ -12,12 +12,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.app.entities.task_entities import HumanInputRequiredResponse
 from core.workflow.human_input_policy import HumanInputSurface
+from extensions.application_services import workflow_storage
 from factories.file_url_factory import re_sign_file_urls
 from graphon.enums import WorkflowExecutionStatus
 from libs.stream import close_stream
 from models.enums import MessageStatus
 from models.model import AppMode, Message
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.run_job import RUN_STATUS_TO_JOB_STATUS, JobStatus, MessageResult, RunResult, pending_form
 from services.workflow_event_snapshot_service import build_workflow_event_stream
 
@@ -55,7 +55,7 @@ class SQLAlchemyRunResultReader:
         Postcondition: no session is held.
         """
         self._session_factory = session_factory
-        self._runs = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_factory)
+        self._runs = workflow_storage.create_api_workflow_run_repository(session_factory)
 
     def run(self, *, tenant_id: str, run_id: str) -> RunResult | None:
         """Read the stored result of a run from its row alone.

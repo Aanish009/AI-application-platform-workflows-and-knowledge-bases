@@ -31,10 +31,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.app.app_config.entities import WorkflowUIBasedAppConfig
 from core.app.apps.agent_app.runtime_request_builder import AgentAppRuntimeBuildContext
 from core.app.entities.app_invoke_entities import DifyRunContext, InvokeFrom, UserFrom, WorkflowAppGenerateEntity
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.node_runtime import build_knowledge_index_files
 from core.workflow.nodes.agent_v2.runtime_request_builder import WorkflowAgentRuntimeBuildContext
 from domain.tracing.trace_run_agg import TraceRunState, TraceSourceKind
+from enums.creator import CreatorUserRole
+from extensions.application_services import workflow_storage
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.tracing import application_tracing_hooks, bind_tracing
 from graphon.enums import WorkflowExecutionStatus, WorkflowNodeExecutionStatus
 from graphon.runtime import VariablePool
@@ -50,7 +52,7 @@ from models.agent import (
 )
 from models.agent_config_entities import AgentSoulConfig, WorkflowNodeJobConfig
 from models.application_trace import ApplicationTraceRun
-from models.enums import ConversationFromSource, CreatorUserRole, WorkflowRunTriggeredFrom
+from models.enums import ConversationFromSource, WorkflowRunTriggeredFrom
 from models.model import App, AppMode, Message, TraceAppConfig
 from models.workflow import (
     WorkflowAppLog,
@@ -63,7 +65,7 @@ from models.workflow import (
 from repositories.app.tracing_config_repository import SQLAlchemyAppTracingConfigRepository
 from repositories.application_trace_repository import ApplicationTraceRepository
 from repositories.trace_record_repository import TraceRecordRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.tracing.adapters import StoredPolicyTraceScopes
 from services.tracing.canonical import CanonicalTraceBuilder
 from services.tracing.collection import AgentTraceSettings, AppTracingSnapshot, TraceRun, workflow_has_agent_v2
@@ -131,7 +133,11 @@ class _FreezeFails(ApplicationTraceRepository):
     """The real ledger, except that reading the tracing snapshot a run freezes fails with ``failure``."""
 
     def __init__(self, sessions: sessionmaker[Session], failure: Exception) -> None:
-        super().__init__(sessions)
+        super().__init__(
+            sessions,
+            workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+            node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
+        )
         self._failure = failure
 
     @override
@@ -142,8 +148,8 @@ class _FreezeFails(ApplicationTraceRepository):
 def record_source(sessions: sessionmaker[Session]) -> TraceRecordRepository:
     return TraceRecordRepository(
         sessions,
-        workflow_runs=WorkflowRepositoryFactory.create_api_workflow_run_repository(sessions),
-        node_executions=WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(sessions),
+        workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
         files_url="https://files.test",
         enterprise_details=False,
     )
@@ -250,7 +256,11 @@ def seed(sessions: sessionmaker[Session], name: str) -> Collection:
                 tracing_config=langfuse_config(tenant_id, "https://langfuse.test"),
             )
         )
-    repository = ApplicationTraceRepository(sessions)
+    repository = ApplicationTraceRepository(
+        sessions,
+        workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
+    )
     run = tracing_service(sessions, repository, no_egress(), [], AGENT_TRACE_SETTINGS).start(
         tenant_id=tenant_id,
         app_id=app_id,
@@ -703,7 +713,15 @@ class TestApplicationTraceHandoffCases:
         destination = no_egress()
         try:
             collector = handoff(
-                case.collection, ApplicationTraceRepository(sessionmaker(bind=unreachable)), no_egress()
+                case.collection,
+                ApplicationTraceRepository(
+                    sessionmaker(bind=unreachable),
+                    workflow_runs=workflow_storage.create_api_workflow_run_repository(sessionmaker(bind=unreachable)),
+                    node_executions=workflow_storage.create_api_workflow_node_execution_repository(
+                        sessionmaker(bind=unreachable)
+                    ),
+                ),
+                no_egress(),
             )
             with pytest.raises(TraceCollectorUnavailableError):
                 deliver(collector, message_event(case), destination)
@@ -976,7 +994,11 @@ class TestRuntimeBridgeCases:
                     from_source=ConversationFromSource.CONSOLE,
                 )
             )
-        traces = ApplicationTraceRepository(sqlite_session_factory)
+        traces = ApplicationTraceRepository(
+            sqlite_session_factory,
+            workflow_runs=workflow_storage.create_api_workflow_run_repository(sqlite_session_factory),
+            node_executions=workflow_storage.create_api_workflow_node_execution_repository(sqlite_session_factory),
+        )
         return Bridge(
             sqlite_session_factory, traces, bridge_hooks(sqlite_session_factory, traces, AGENT_TRACE_SETTINGS)
         )
@@ -1263,7 +1285,11 @@ def _workflow_tool_tracing_boundary_seed(
             )
             node_record.created_at = now
             session.add(node_record)
-    traces = ApplicationTraceRepository(sessions)
+    traces = ApplicationTraceRepository(
+        sessions,
+        workflow_runs=workflow_storage.create_api_workflow_run_repository(sessions),
+        node_executions=workflow_storage.create_api_workflow_node_execution_repository(sessions),
+    )
     hooks = bridge_hooks(sessions, traces, AGENT_TRACE_SETTINGS)
     entity = workflow_entity({})
     entity.app_config = entity.app_config.model_copy(
@@ -1386,7 +1412,9 @@ class TestWorkflowToolTracingBoundaryCases:
             user=actor,
             app_id=ids["root"],
             triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-            files=build_knowledge_index_files(),
+            upload_file=build_workflow_offload_uploader(
+                files=build_knowledge_index_files(), tenant_id=ids["tenant"], user=actor
+            ),
         )
         info = WorkflowTraceInfo(
             node_executions=nodes.get_by_workflow_execution(ids["run"]),

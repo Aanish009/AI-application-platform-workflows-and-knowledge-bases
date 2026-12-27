@@ -38,6 +38,7 @@ from core.workflow.nodes.human_input_v2.presentation import resolve_human_input_
 from core.workflow.nodes.human_input_v2.runtime import PreparedForm
 from core.workflow.system_variables import SystemVariableKey, get_system_text
 from core.workflow.workflow_tool_container_types import WorkflowToolContainerPayload
+from extensions.application_services import workflow_storage
 from extensions.otel import WorkflowAppRunnerHandler, trace_span
 from graphon.engine.layer import Layer
 from graphon.engine_events import (
@@ -57,11 +58,10 @@ from graphon.entities.pause_reason import HitlRequired  # pyrefly: ignore[deprec
 from graphon.enums import WorkflowExecutionStatus
 from graphon.file.runtime import use_workflow_file_runtime
 from graphon.runtime.container_state import CustomContainerRunState
-from repositories.sqlalchemy_api_workflow_run_repository import WorkflowPauseStoppedError
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from repositories.workflow_tool_source_repository import SQLAlchemyWorkflowToolSourceRepository
 from services.conversation_variable_updater import ConversationVariableUpdater
 from services.workflow.persistence import WorkflowExecutionRepository, WorkflowNodeExecutionRepository
+from services.workflow.run_repository import WorkflowPauseStoppedError
 from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
 from services.workflow_run_index import WorkflowRunIndex
 from services.workflow_tool_source_service import WorkflowToolSnapshot, WorkflowToolSourceService
@@ -332,7 +332,7 @@ class WorkflowRunAgg:
         factory = session_factory.get_session_maker() if config is None else config.session_factory
         if isinstance(factory, Engine):
             factory = sessionmaker(factory)
-        return WorkflowRepositoryFactory.create_api_workflow_run_repository(factory)
+        return workflow_storage.create_api_workflow_run_repository(factory)
 
     def _refresh_form_completions(self) -> None:
         pending = {key: reason for key, reason in self._pending_forms.items() if key not in self._published_form_ids}

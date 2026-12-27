@@ -25,6 +25,7 @@ from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from typing_extensions import TypedDict
 
+from extensions.application_services import workflow_storage
 from extensions.ext_database import db
 from libs.archive_storage import (
     ArchiveStorage,
@@ -41,9 +42,8 @@ from models.workflow import (
     WorkflowPauseReason,
     WorkflowRun,
 )
-from repositories.api_workflow_run_repository import APIWorkflowRunRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.retention.workflow_run.constants import ARCHIVE_BUNDLE_NAME
+from services.workflow.run_repository import APIWorkflowRunRepository
 
 
 class _TableInfo(TypedDict, total=False):
@@ -278,7 +278,7 @@ class WorkflowRunRestore:
         if self.workflow_run_repo is not None:
             return self.workflow_run_repo
 
-        self.workflow_run_repo = WorkflowRepositoryFactory.create_api_workflow_run_repository(self._get_session_maker())
+        self.workflow_run_repo = workflow_storage.create_api_workflow_run_repository(self._get_session_maker())
         return self.workflow_run_repo
 
     @staticmethod

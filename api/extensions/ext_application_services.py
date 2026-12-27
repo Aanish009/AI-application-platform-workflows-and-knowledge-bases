@@ -32,6 +32,7 @@ from core.schemas.schema_manager import SchemaManager
 from core.tools.tool_file_manager import ToolFileManager
 from core.tools.tool_manager import ToolManager
 from enums import DeploymentEdition, WebAppAccessMode
+from extensions.application_services import workflow_storage
 from extensions.application_services.account import AccountServices, build_account_services
 from extensions.application_services.agent import (
     AgentAppServices,
@@ -156,7 +157,6 @@ from repositories.recommended_app_catalog_repository import DatabaseRecommendedA
 from repositories.run_job_result_repository import SQLAlchemyRunResultReader
 from repositories.run_job_store import RedisRunJobStore
 from repositories.saved_message_repository import SQLAlchemySavedMessageRepository
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from repositories.sqlalchemy_execution_extra_content_repository import SQLAlchemyExecutionExtraContentRepository
 from repositories.step_by_step_tour_repository import SQLAlchemyStepByStepTourStateRepository
 from repositories.tag_repository import TagRepository
@@ -165,7 +165,6 @@ from repositories.trigger.subscription_repository import TriggerSubscriptionRepo
 from repositories.web_migration_repository import WebMigrationRepository
 from repositories.web_passport_repository import WebPassportRepository
 from repositories.webapp_access_query_repository import WebAppAccessQueryRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from repositories.workflow.human_input.file_upload_repository import SQLAlchemyHumanInputFileUploadRepository
 from repositories.workflow_app_log_query_repository import WorkflowAppLogQueryRepository
 from repositories.workflow_run_archive_repository import WorkflowRunArchiveBundleQueryRepository
@@ -805,20 +804,6 @@ def build_application_services(
         configs=SQLAlchemyAppTracingConfigRepository(session_factory=database_client),
         provider=tracing.provider_configs,
     )
-    apps = build_app_services(
-        webapp_access=webapp_access,
-        definitions=app_definition_repository,
-        database_client=database_client,
-        oauth=oauth_server,
-        recommended_packages=recommended_app_packages,
-        agent_packages=agent_package_exporter,
-        workspace_skills=workspace_skills,
-        agent_repository=agent_app_repository,
-        repository=console_apps,
-        rbac_members=rbac.members,
-        rbac_resources=rbac.queries,
-        tracing_configs=tracing_configs,
-    )
     tag_repository = TagRepository(session_factory=database_client)
     tags = TagApplicationService(tags=tag_repository)
     file_service = build_file_service(session_factory=database_client)
@@ -850,6 +835,22 @@ def build_application_services(
         retire_workflow_agents=workflow_agent_retirement.retire_unowned,
     )
     app_generation = AppGenerateService(knowledge_retrieval=knowledge.retrieval)
+    apps = build_app_services(
+        webapp_access=webapp_access,
+        tasks=app_tasks,
+        generation=app_generation,
+        definitions=app_definition_repository,
+        database_client=database_client,
+        oauth=oauth_server,
+        recommended_packages=recommended_app_packages,
+        agent_packages=agent_package_exporter,
+        workspace_skills=workspace_skills,
+        agent_repository=agent_app_repository,
+        repository=console_apps,
+        rbac_members=rbac.members,
+        rbac_resources=rbac.queries,
+        tracing_configs=tracing_configs,
+    )
     app_scoped_end_user_repository = AppScopedEndUserRepo(session_factory=database_client)
     app_scoped_end_users = AppScopedEndUserServices(
         commands=AppScopedEndUserService(end_users=app_scoped_end_user_repository),
@@ -968,13 +969,10 @@ def build_application_services(
     )
     invitation_gateway = WorkspaceInvitationGateway(tokens=invitation_tokens, redis=redis)
     activation_accounts = SQLAlchemyAccountActivationRepository(session_factory=database_client)
-    workflow_run_repository = DifyAPISQLAlchemyWorkflowRunRepository(session_maker=database_client)
-    workflow_node_execution_repository = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(
+    workflow_node_execution_repository = workflow_storage.create_api_workflow_node_execution_repository(
         session_maker=database_client
     )
-    workflow_run_query_repository = WorkflowRepositoryFactory.create_api_workflow_run_repository(
-        session_maker=database_client
-    )
+    workflow_run_query_repository = workflow_storage.create_api_workflow_run_repository(session_maker=database_client)
     workflow_service = WorkflowService(session_maker=database_client)
     snippets = SnippetService(
         session_maker=database_client,
@@ -1335,7 +1333,7 @@ def build_application_services(
         resource_access_tokens=build_resource_access_token_service(database_client=database_client),
         personal_access_tokens=personal_access_tokens,
         openapi_executions=OpenApiExecutionService(
-            runs=lambda: WorkflowRepositoryFactory.create_api_workflow_run_repository(database_client),
+            runs=lambda: workflow_storage.create_api_workflow_run_repository(database_client),
         ),
         app_statistics=AppStatisticQueryRepository(session_factory=database_client),
         app_tracing_configs=tracing_configs,
@@ -1521,7 +1519,7 @@ def build_application_services(
             deletion_dispatcher=dispatch_workflow_run_archive_deletion_task,
         ),
         workflow_runs=WorkflowRunService(
-            workflow_runs=workflow_run_repository,
+            workflow_runs=workflow_run_query_repository,
             node_executions=workflow_node_execution_repository,
             session_factory=database_client,
         ),

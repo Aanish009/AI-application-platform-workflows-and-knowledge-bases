@@ -66,6 +66,7 @@ from domain.workflow.agent_node import is_dify_agent_node_data
 from enterprise.telemetry.draft_trace import enqueue_draft_node_execution_trace
 from enums import CloudPlan, DeploymentEdition
 from events.app_event import app_draft_workflow_was_synced, app_published_workflow_was_updated
+from extensions.application_services import workflow_storage, workflow_writers
 from extensions.application_services.agent_retirement import retire_unowned_workflow_agents
 from extensions.ext_database import db
 from extensions.ext_storage import storage
@@ -116,7 +117,6 @@ from models.workflow import (
     resolve_workflow_kind,
 )
 from repositories.app.console_repository import require_console_app
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from repositories.workflow.upload_file_references import lock_new_workflow_upload_file_references
 from repositories.workflow.version_repository import (
     delete_workflow,
@@ -235,7 +235,7 @@ class WorkflowService:
         """Initialize WorkflowService with repository dependencies."""
         if session_maker is None:
             session_maker = sessionmaker(bind=db.engine, expire_on_commit=False)
-        self._node_execution_service_repo = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(
+        self._node_execution_service_repo = workflow_storage.create_api_workflow_node_execution_repository(
             session_maker
         )
 
@@ -1643,7 +1643,7 @@ class WorkflowService:
 
         draft_variable_sessions = sessionmaker(bind=db.engine, expire_on_commit=False)
         file_creator = build_file_service(session_factory=draft_variable_sessions)
-        repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+        repository = workflow_writers.create_workflow_node_execution_repository(
             session_factory=db.engine,
             tenant_id=app_model.tenant_id,
             user=account,

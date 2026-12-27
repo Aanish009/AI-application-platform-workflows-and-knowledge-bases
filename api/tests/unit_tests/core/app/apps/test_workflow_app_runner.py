@@ -52,8 +52,6 @@ from core.app.layers.pause_state_persist_layer import WorkflowResumptionContext
 from core.credit_usage import CreditUsageAppType
 from core.db.session_factory import session_factory
 from core.repositories.human_input_repository import HumanInputFormRepositoryImpl, HumanInputFormSubmissionRepository
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.agent_log_events import NodeRunAgentLogEvent
 from core.workflow.node_factory import DifyNodeFactory
 from core.workflow.node_runtime import DifyFileReferenceFactory
@@ -71,6 +69,8 @@ from core.workflow.nodes.human_input.enums import HumanInputFormKind, HumanInput
 from core.workflow.nodes.human_input.pause_reason import HumanInputRequired
 from core.workflow.system_variables import default_system_variables
 from core.workflow.workflow_entry import WorkflowEntry, iter_dify_graph_engine_events
+from enums.creator import CreatorUserRole
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.storage.storage_type import StorageType
 from graphon.engine import Engine
 from graphon.engine.command import PauseCommand
@@ -109,13 +109,15 @@ from graphon.runtime.execution import ROOT_FRAME_ID
 from graphon.variable_loader import VariableLoader
 from graphon.variables.variables import StringVariable
 from models import Account, UploadFile
-from models.enums import CreatorUserRole, MessageStatus, WorkflowRunTriggeredFrom
+from models.enums import MessageStatus, WorkflowRunTriggeredFrom
 from models.execution_extra_content import HumanInputContent
 from models.human_input import HumanInputForm
 from models.model import AppMode
 from models.workflow import Workflow, WorkflowKind, WorkflowNodeExecutionTriggeredFrom, WorkflowRun
 from models.workflow import WorkflowType as ModelWorkflowType
 from repositories.external_agents.observability_repository import ExternalObservabilityRepository
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.external_agents.io_contracts import JsonObject
 from services.external_agents.traceability import TraceLimits
 from services.file_adapters import build_file_service
@@ -1607,7 +1609,9 @@ def _resume_events(
         app_id="app",
         user=user,
         triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=factory),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=factory), tenant_id="tenant", user=user
+        ),
     )
     prepared = PreparedWorkflowRun(entry, WorkflowType.WORKFLOW, "draft", entity, ())
     return WorkflowRunAgg(

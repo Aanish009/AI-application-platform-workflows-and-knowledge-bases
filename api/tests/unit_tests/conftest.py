@@ -11,6 +11,9 @@ from typing import TYPE_CHECKING, override
 from unittest.mock import MagicMock, create_autospec, patch
 from weakref import WeakKeyDictionary
 
+from services.app_generate_service import AppGenerateService
+from services.knowledge.retrieval.retrieval import KnowledgeRetriever
+
 # Ensure OpenDAL fs writes to tmp to avoid polluting workspace
 os.environ.setdefault("OPENDAL_SCHEME", "fs")
 os.environ.setdefault("OPENDAL_FS_ROOT", "/tmp/dify-storage")
@@ -529,6 +532,7 @@ def app_services(sqlite_session_factory: sessionmaker[Session], rbac_domain: RBA
     from repositories.app_definition_query_repository import AppDefinitionQueryRepository
     from repositories.webapp_access_query_repository import WebAppAccessQueryRepository
     from services.agent.roster_package import RosterAgentPackageExporter
+    from services.app_task_service import AppTaskControlService
     from services.app_tracing_config_service import AppTracingConfigService
     from services.recommended_app_package_service import RecommendedAppPackageService
 
@@ -551,6 +555,10 @@ def app_services(sqlite_session_factory: sessionmaker[Session], rbac_domain: RBA
             provider=deployment_provider_configs(RecordingEgress([], grpc_target=None)),
         ),
         oauth=_build_oauth_server_service(database_client=sqlite_session_factory, redis=redis_client),
+        generation=AppGenerateService(
+            knowledge_retrieval=create_autospec(KnowledgeRetriever, instance=True, spec_set=True)
+        ),
+        tasks=AppTaskControlService(redis_client=redis_client),
         recommended_packages=RecommendedAppPackageService(sources=Mock(), exporter=Mock()),
         agent_packages=RosterAgentPackageExporter(
             workspace_skills=workspace_skills,

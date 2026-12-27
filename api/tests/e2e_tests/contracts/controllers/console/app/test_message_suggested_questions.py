@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from http import HTTPStatus
+from unittest.mock import create_autospec
 from uuid import uuid4
 
 import pytest
@@ -53,9 +54,12 @@ from repositories.recommended_app_catalog_repository import DatabaseRecommendedA
 from repositories.webapp_access_query_repository import WebAppAccessQueryRepository
 from services.agent.agent_app_service import AgentAppAccessService
 from services.agent.roster_package import RosterAgentPackageExporter
+from services.app_generate_service import AppGenerateService
+from services.app_task_service import AppTaskControlService
 from services.app_tracing_config_service import AppTracingConfigService
 from services.entities.message_entities import MessageAccount
 from services.evaluation_service import EvaluationService
+from services.knowledge.retrieval.retrieval import KnowledgeRetriever
 from services.message_suggested_questions_generator import SuggestedQuestionsGenerator
 from services.message_suggested_questions_queries import SuggestedQuestionsQuery
 from services.message_suggested_questions_service import (
@@ -196,6 +200,7 @@ def harness(
         store=SQLAlchemyAgentRosterRepository(session_factory=sqlite_session_factory),
     )
     app_services = build_app_services(
+        agent_packages=agent_package_exporter,
         webapp_access=build_webapp_access(
             webapp_access_repository=WebAppAccessQueryRepository(session_factory=sqlite_session_factory),
             webapp_auth_enabled=False,
@@ -212,7 +217,10 @@ def harness(
             provider=deployment_provider_configs(RecordingEgress([], grpc_target=None)),
         ),
         oauth=_build_oauth_server_service(database_client=sqlite_session_factory, redis=redis),
-        agent_packages=agent_package_exporter,
+        generation=AppGenerateService(
+            knowledge_retrieval=create_autospec(KnowledgeRetriever, instance=True, spec_set=True)
+        ),
+        tasks=AppTaskControlService(redis_client=redis),
         recommended_packages=RecommendedAppPackageService(
             sources=DatabaseRecommendedAppCatalogRepository(sqlite_session_factory, redis=redis),
             exporter=agent_package_exporter,

@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from clients.agent_backend import factory as agent_backend_factory
 from core.agent.workspace import AgentWorkspaceNotFoundError
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.node_execution import WorkflowNodeExecution
 from core.workflow.node_execution_process_data import WORKFLOW_TOOL_ROOT_APP_ID_KEY
 from core.workflow.nodes.agent_v2.session_store import (
@@ -26,6 +25,7 @@ from core.workflow.nodes.agent_v2.session_store import (
     resolve_workflow_agent_workspace_owner_scope,
 )
 from enums.creator import CreatorUserRole
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from graphon.enums import WorkflowExecutionStatus, WorkflowNodeExecutionStatus, WorkflowType
 from models.agent import (
     AgentConfigVersionKind,
@@ -40,10 +40,11 @@ from models.model import App, AppMode, IconType
 from models.workflow import WorkflowNodeExecutionModel, WorkflowNodeExecutionTriggeredFrom, WorkflowRun
 from models.workflow import WorkflowType as ModelWorkflowType
 from repositories.agent.agent_sandbox_repository import AgentSandboxRepository
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.agent.sandbox_contracts import AgentSandboxBindingNotFoundError
 from services.app_service import AppService
 from services.file_adapters import build_file_service
@@ -932,7 +933,11 @@ def test_node_completion_preserves_workspace_binding_and_sandbox_access(
         make_account(),
         scope.app_id,
         WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=sqlite_session_factory),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sqlite_session_factory),
+            tenant_id=scope.tenant_id,
+            user=make_account(),
+        ),
     )
     execution = WorkflowNodeExecution(
         id=scope.node_execution_id,

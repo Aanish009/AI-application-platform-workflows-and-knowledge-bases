@@ -263,9 +263,9 @@ class TestWorkflowRunRepository:
         run = _make_workflow_run(run_id=str(uuid.uuid4()))
         sqlite_session.add(run)
         sqlite_session.commit()
-        from repositories.workflow.factory import WorkflowRepositoryFactory
+        from extensions.application_services import workflow_storage
 
-        repo = WorkflowRepositoryFactory.create_api_workflow_run_repository(
+        repo = workflow_storage.create_api_workflow_run_repository(
             sessionmaker(bind=sqlite_engine, expire_on_commit=False)
         )
 

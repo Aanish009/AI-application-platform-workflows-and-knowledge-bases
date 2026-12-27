@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from enums import CloudPlan
+from extensions.application_services import workflow_storage
 from extensions.ext_database import db
 from extensions.ext_storage import storage
 from graphon.model_runtime.utils.encoders import jsonable_encoder
@@ -27,7 +28,6 @@ from models.model import (
 )
 from models.web import SavedMessage
 from models.workflow import WorkflowAppLog, WorkflowNodeExecutionModel
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.feature_service import FeatureService
 
 logger = logging.getLogger(__name__)
@@ -225,7 +225,7 @@ class ClearFreePlanTenantExpiredLogs:
 
             # Process expired workflow node executions with backup
             session_maker = sessionmaker(bind=db.engine, expire_on_commit=False)
-            node_execution_repo = WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(session_maker)
+            node_execution_repo = workflow_storage.create_api_workflow_node_execution_repository(session_maker)
             before_date = datetime.datetime.now() - datetime.timedelta(days=days)
             total_deleted = 0
 
@@ -277,7 +277,7 @@ class ClearFreePlanTenantExpiredLogs:
 
             # Process expired workflow runs with backup
             session_maker = sessionmaker(bind=db.engine, expire_on_commit=False)
-            workflow_run_repo = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker)
+            workflow_run_repo = workflow_storage.create_api_workflow_run_repository(session_maker)
             before_date = datetime.datetime.now() - datetime.timedelta(days=days)
             total_deleted = 0
 

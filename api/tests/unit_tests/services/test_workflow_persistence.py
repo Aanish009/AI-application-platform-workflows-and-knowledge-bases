@@ -15,8 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from core.app.entities.app_invoke_entities import AdvancedChatAppGenerateEntity, WorkflowAppGenerateEntity
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.tools.workflow_as_tool.repository import WorkflowToolSource
 from core.workflow.node_execution_process_data import (
     WORKFLOW_TOOL_INVOCATION_ID_KEY,
@@ -25,6 +23,7 @@ from core.workflow.node_execution_process_data import (
 from core.workflow.system_variables import SystemVariableKey, build_system_variables
 from domain.workflow.retry_history import RETRY_HISTORY_PROCESS_DATA_KEY
 from enums import WorkflowKind
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.tracing import bind_tracing
 from graphon.engine.event.node_failure import NodeFailureHandler
 from graphon.engine.event.processor import NodeEventProcessor
@@ -69,9 +68,11 @@ from models import Account, WorkflowRun
 from models.enums import WorkflowRunTriggeredFrom
 from models.workflow import WorkflowNodeExecutionModel, WorkflowNodeExecutionTriggeredFrom
 from repositories.entities.workflow_execution import WorkflowExecution
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services import workflow_persistence as persistence_mod
 from services.file_adapters import build_file_service
 from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
@@ -204,7 +205,9 @@ def _make_sql_layer(session_factory, *, node_run_indices=None):
             user=user,
             app_id="caller-app",
             triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-            files=build_file_service(session_factory=session_factory),
+            upload_file=build_workflow_offload_uploader(
+                files=build_file_service(session_factory=session_factory), tenant_id="tenant", user=user
+            ),
         ),
     )
     layer._application_generate_entity.app_config.app_id = "caller-app"

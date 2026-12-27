@@ -46,6 +46,7 @@ from core.errors.error import (
     QuotaExceededError,
 )
 from core.helper.trace_id_helper import get_external_trace_id, get_trace_session_id, omit_trace_session_id_from_payload
+from extensions.application_services import workflow_storage
 from extensions.ext_application_services import application_services
 from fields.base import ResponseModel
 from fields.end_user_fields import SimpleEndUser
@@ -56,7 +57,6 @@ from libs import helper
 from libs.external_api import error_responses
 from libs.helper import dump_response, to_timestamp
 from models.model import App, AppMode, EndUser
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.app_definition_query_service import ServiceApiEndUserAuthError
 from services.app_task_service import AppTaskService
 from services.errors.app import (
@@ -270,7 +270,7 @@ class WorkflowRunDetailApi(Resource):
 
         # Use repository to get workflow run
         session_maker = session_factory.get_session_maker()
-        workflow_run_repo = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker)
+        workflow_run_repo = workflow_storage.create_api_workflow_run_repository(session_maker)
 
         workflow_run = workflow_run_repo.get_workflow_run_by_id(
             tenant_id=app_model.tenant_id,

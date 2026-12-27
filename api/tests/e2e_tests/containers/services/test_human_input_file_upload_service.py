@@ -26,8 +26,8 @@ from models.human_input import (
     StandaloneWebAppRecipientPayload,
 )
 from models.model import AppMode, ConversationFromSource
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from repositories.workflow.human_input.file_upload_repository import SQLAlchemyHumanInputFileUploadRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.entities.upload_file import FileUploadActor, UploadFileRecord
 from services.file_service import FileService
 from services.human_input_file_upload_service import (

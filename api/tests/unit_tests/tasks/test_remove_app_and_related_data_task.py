@@ -266,13 +266,8 @@ def test_app_cleanup_removes_legacy_workflow_tool_execution_before_its_owner_run
     apply_config_overrides(
         monkeypatch,
         DEPLOYMENT_EDITION=DeploymentEdition.COMMUNITY,
-        API_WORKFLOW_NODE_EXECUTION_REPOSITORY=(
-            "repositories.sqlalchemy_api_workflow_node_execution_repository."
-            "DifyAPISQLAlchemyWorkflowNodeExecutionRepository"
-        ),
-        API_WORKFLOW_RUN_REPOSITORY=(
-            "repositories.sqlalchemy_api_workflow_run_repository.DifyAPISQLAlchemyWorkflowRunRepository"
-        ),
+        WORKFLOW_NODE_EXECUTION_STORAGE_BACKEND="rdbms",
+        WORKFLOW_RUN_STORAGE_BACKEND="rdbms",
     )
     monkeypatch.setattr(
         type(remove_app_task_module.db),

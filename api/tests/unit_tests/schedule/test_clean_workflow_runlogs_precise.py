@@ -13,6 +13,7 @@ from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry
 
 from enums.creator import CreatorUserRole
+from extensions.application_services import workflow_storage
 from graphon.entities.pause_reason import PauseReasonType
 from graphon.enums import WorkflowExecutionStatus, WorkflowNodeExecutionStatus
 from graphon.file import FileTransferMethod, FileType
@@ -53,7 +54,6 @@ from models.workflow import (
     WorkflowRun,
     WorkflowType,
 )
-from repositories.workflow.factory import WorkflowRepositoryFactory
 
 TABLES = [
     Base.metadata.tables[model.__tablename__]
@@ -363,7 +363,7 @@ def test_delete_batch_keeps_cascade_in_caller_transaction(
         run = _seed_batch(session)
         original_rows = _row_ids(session)
 
-    repository = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker)
+    repository = workflow_storage.create_api_workflow_run_repository(session_maker)
     with session_maker() as session:
         if outcome == "failure":
 
@@ -396,7 +396,7 @@ def test_delete_batch_only_deletes_conversations_without_remaining_messages(
         active_conversation_id, (expired_run, live_run) = _seed_conversation(session, turns=2)
         _, inactive_runs = _seed_conversation(session, turns=2)
 
-    repository = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker)
+    repository = workflow_storage.create_api_workflow_run_repository(session_maker)
     with session_maker.begin() as session:
         assert cleanup_module._delete_batch(session, repository, [expired_run, *inactive_runs], attempt_count=0)
 

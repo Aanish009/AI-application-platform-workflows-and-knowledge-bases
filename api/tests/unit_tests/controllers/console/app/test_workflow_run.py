@@ -23,6 +23,7 @@ from controllers.console.app import workflow_run as workflow_run_module
 from core.rbac import RBACPermission, RBACResourceScope
 from core.tools.signature import verify_tool_file_signature
 from core.workflow.file_reference import build_file_reference
+from enums.creator import CreatorUserRole
 from extensions.ext_application_services import ApplicationServices
 from extensions.ext_database import db
 from fields.workflow_run_fields import node_execution_response_source
@@ -30,7 +31,7 @@ from graphon.enums import WorkflowExecutionStatus, WorkflowNodeExecutionStatus
 from graphon.file import FILE_MODEL_IDENTITY
 from machinery.context import RequestContext
 from models import Account, App, AppMode
-from models.enums import CreatorUserRole, WorkflowRunTriggeredFrom
+from models.enums import WorkflowRunTriggeredFrom
 from models.tools import ToolFile
 from models.workflow import (
     WorkflowNodeExecutionModel,
@@ -38,10 +39,10 @@ from models.workflow import (
     WorkflowRun,
     WorkflowType,
 )
-from repositories.sqlalchemy_api_workflow_node_execution_repository import (
+from repositories.workflow.node_execution_repository import (
     DifyAPISQLAlchemyWorkflowNodeExecutionRepository,
 )
-from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.enterprise.rbac_service import RBACService
 from services.workflow_node_execution_trace_service import WorkflowNodeExecutionTrace
 from services.workflow_run_service import WorkflowRunPauseDetails, WorkflowRunPausedNode, WorkflowRunService

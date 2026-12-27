@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from configs import dify_config
 from constants import HIDDEN_VALUE
 from core.app.apps.pipeline.pipeline_generator import PipelineGenerator
+from extensions.application_services import workflow_writers
 from extensions.application_services.data_sources import WebsiteSourceServices
 from extensions.application_services.rag_pipeline import KnowledgePipelineServices, build_knowledge_pipeline_services
 from extensions.ext_redis import RedisClientWrapper
@@ -22,7 +23,6 @@ from repositories.knowledge.metadata_repository import SQLAlchemyMetadataReposit
 from repositories.knowledge.retrieval_source_repository import SQLAlchemyRetrievalRepository
 from repositories.knowledge.segment_repository import SQLAlchemySegmentRepository
 from repositories.knowledge.upload_file_repository import SQLAlchemyKnowledgeUploadRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from repositories.workspace.workspace_repository import WorkspaceRepository
 from services.api_token_service import ApiTokenCache, get_effective_token_last_used_at
 from services.credentials.query import CredentialQuery
@@ -222,10 +222,8 @@ def build_knowledge_services(
             website_pages=website_sources.pages,
         ),
         dispatch=partial(dispatch_pipeline_jobs, files=files),
-        run_writer=partial(WorkflowRepositoryFactory.create_workflow_execution_repository, database_client),
-        node_writer=partial(
-            WorkflowRepositoryFactory.create_workflow_node_execution_repository, database_client, files=files
-        ),
+        run_writer=partial(workflow_writers.create_workflow_execution_repository, database_client),
+        node_writer=partial(workflow_writers.create_workflow_node_execution_repository, database_client, files=files),
         execution_driver=WorkflowRunAgg.run,
         files=files,
         documents=documents,

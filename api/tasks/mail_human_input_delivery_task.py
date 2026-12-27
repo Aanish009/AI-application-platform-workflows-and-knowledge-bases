@@ -20,10 +20,10 @@ from core.app.layers.pause_state_persist_layer import WorkflowResumptionContext
 from core.db.session_factory import session_factory as db_session_factory
 from core.db.session_factory import sessionmaker_for
 from core.workflow.human_input_adapter import DeliveryMethodType
+from extensions.application_services import workflow_storage
 from extensions.ext_mail import Mail, mail
 from graphon.runtime import RuntimeState, VariablePool
 from models.human_input import HumanInputForm
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.entities.feature_entities import FeatureModel
 from services.feature_service import FeatureService
 from services.human_input_form_delivery_provider import (
@@ -71,7 +71,7 @@ def _load_variable_pool(
     if not workflow_run_id:
         return None
 
-    workflow_run_repo = WorkflowRepositoryFactory.create_api_workflow_run_repository(session_maker)
+    workflow_run_repo = workflow_storage.create_api_workflow_run_repository(session_maker)
     pause_entity = workflow_run_repo.get_workflow_pause(workflow_run_id)
     if pause_entity is None:
         logger.info("No pause state found for workflow run %s", workflow_run_id)

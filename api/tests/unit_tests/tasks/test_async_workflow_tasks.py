@@ -779,7 +779,7 @@ def test_canonical_resume_owner_is_noop_when_pause_is_missing(
 
     monkeypatch.setattr(workflow_execute_task, "db", DatabaseStub())
     monkeypatch.setattr(
-        workflow_execute_task.WorkflowRepositoryFactory,
+        workflow_execute_task.workflow_storage,
         "create_api_workflow_run_repository",
         lambda **_kwargs: MissingPauseRepository(),
     )

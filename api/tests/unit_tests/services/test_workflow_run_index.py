@@ -6,11 +6,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from core.app.app_config.entities import WorkflowUIBasedAppConfig
 from core.app.entities.app_invoke_entities import DIFY_RUN_CONTEXT_KEY, InvokeFrom, UserFrom, WorkflowAppGenerateEntity
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.node_factory import DifyNodeFactory
 from core.workflow.node_runtime import build_knowledge_index_files
 from core.workflow.system_variables import build_system_variables
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from graphon.engine import Engine
 from graphon.engine_events import NodeRunStartedEvent
 from graphon.entities import WorkflowNodeExecution
@@ -20,6 +19,8 @@ from graphon.runtime import RuntimeState, VariablePool
 from models import Account, AppMode
 from models.enums import WorkflowRunTriggeredFrom
 from models.workflow import WorkflowNodeExecutionModel, WorkflowNodeExecutionTriggeredFrom
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.file_adapters import build_file_service
 from services.workflow_persistence import PersistenceWorkflowInfo, WorkflowPersistenceLayer
 from services.workflow_run_index import WorkflowRunIndex
@@ -90,7 +91,9 @@ def test_engine_indices_are_available_before_delivery_and_match_persistence(
         user=user,
         app_id="app",
         triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=sqlite_session_factory),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sqlite_session_factory), tenant_id="tenant", user=user
+        ),
     )
     history = _history("earlier", 7)
     node_repo.save(history)

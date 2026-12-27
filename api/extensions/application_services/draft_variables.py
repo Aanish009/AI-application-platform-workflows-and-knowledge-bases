@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from core.app.file_access import DatabaseFileAccessController
 from domain.workflow.draft_variables import DraftOwnerKind
 from extensions.ext_storage import Storage
-from repositories.api_workflow_node_execution_repository import DifyAPIWorkflowNodeExecutionRepository
 from repositories.app.draft_definition_repository import SQLAlchemyAppDraftDefinitionRepository
 from repositories.knowledge.rag_pipeline_repository import SQLAlchemyPipelineDraftOwnerRepository
 from repositories.snippet.draft_owner_repository import SQLAlchemySnippetDraftOwnerRepository
@@ -16,6 +15,7 @@ from services.app.draft_definition_contracts import DraftDefinitionApps
 from services.app.draft_definition_service import AppDraftDefinitionService
 from services.workflow.draft_variables.contracts import DraftOwnerReader
 from services.workflow.draft_variables.service import DraftVariableService
+from services.workflow.node_execution_queries import DifyAPIWorkflowNodeExecutionRepository
 
 
 @dataclass(frozen=True, slots=True)

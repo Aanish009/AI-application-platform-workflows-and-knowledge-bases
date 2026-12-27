@@ -30,11 +30,12 @@ from core.app.llm.model_access import ModelRuntimeProfile
 from core.helper import encrypter
 from core.human_input_v2.shared.values import AccountId
 from core.repositories.human_input_repository import HumanInputFormSubmissionRepository
-from core.repositories.sqlalchemy_workflow_execution_repository import SQLAlchemyWorkflowExecutionRepository
-from core.repositories.sqlalchemy_workflow_node_execution_repository import SQLAlchemyWorkflowNodeExecutionRepository
 from core.workflow.nodes.human_input.entities import HumanInputNodeData, ParagraphInputConfig, UserActionConfig
 from core.workflow.nodes.human_input.pause_reason import HumanInputRequired
 from enums import DeploymentEdition
+from enums.creator import CreatorUserRole
+from extensions.application_services import workflow_storage
+from extensions.application_services.workflow_writers import build_workflow_offload_uploader
 from extensions.ext_application_services import ApplicationServices
 from extensions.ext_storage import storage
 from extensions.storage.opendal_storage import OpenDALStorage
@@ -56,7 +57,7 @@ from models import Account
 from models.account import AccountStatus, Tenant, TenantAccountJoin, TenantAccountRole
 from models.agent import AgentWorkspace, AgentWorkspaceBinding, WorkflowAgentBindingType
 from models.dataset import Document
-from models.enums import AppTriggerType, CreatorUserRole, WorkflowRunTriggeredFrom, WorkflowTriggerStatus
+from models.enums import AppTriggerType, WorkflowRunTriggeredFrom, WorkflowTriggerStatus
 from models.human_input import HumanInputForm
 from models.human_input_v2 import ContactSubjectType, HumanInputContactIdentity
 from models.human_input_v2 import HumanInputForm as V2HumanInputForm
@@ -72,7 +73,8 @@ from models.workflow import (
 )
 from models.workflow import WorkflowType as ModelWorkflowType
 from repositories.human_input_v2.form_repository import Form
-from repositories.workflow.factory import WorkflowRepositoryFactory
+from repositories.workflow.execution_writer import SQLAlchemyWorkflowExecutionRepository
+from repositories.workflow.node_execution_writer import SQLAlchemyWorkflowNodeExecutionRepository
 from services.file_adapters import build_file_service
 from services.human_input_v2.submission_service import HumanInputSubmissionService
 from services.workflow_pause_service import load_workflow_pause_snapshot
@@ -187,7 +189,11 @@ def _pipeline_tool_runner(
         user,
         "pipe",
         WorkflowNodeExecutionTriggeredFrom.RAG_PIPELINE_RUN,
-        files=build_file_service(session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)),
+            tenant_id="tenant",
+            user=user,
+        ),
     )
     return runner, runs, nodes
 
@@ -385,7 +391,11 @@ def make_workflow_runner(
         user=user,
         app_id=app_id,
         triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-        files=build_file_service(session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)),
+        upload_file=build_workflow_offload_uploader(
+            files=build_file_service(session_factory=sessionmaker(bind=sqlite_engine, expire_on_commit=False)),
+            tenant_id=tenant_id,
+            user=user,
+        ),
     )
     runner = WorkflowAppRunner(
         application_generate_entity=entity,
@@ -555,7 +565,7 @@ class TestWorkflowRunAggCases:
             raise RuntimeError("pause-write-failed")
 
         monkeypatch.setattr(
-            "repositories.sqlalchemy_api_workflow_run_repository.DifyAPISQLAlchemyWorkflowRunRepository.create_workflow_pause",
+            "repositories.workflow.run_repository.DifyAPISQLAlchemyWorkflowRunRepository.create_workflow_pause",
             fail_pause,
         )
         retirements: list[dict[str, object]] = []
@@ -1082,7 +1092,7 @@ class TestWorkflowRunAggCases:
     ) -> None:
         from core.app.entities.queue_entities import QueueStopEvent
         from core.workflow.nodes.human_input.enums import HumanInputFormStatus
-        from repositories.sqlalchemy_api_workflow_run_repository import DifyAPISQLAlchemyWorkflowRunRepository
+        from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 
         runner, workflow_repository, node_repository = make_workflow_runner(sqlite_engine, human_input=True)
         entity = runner.application_generate_entity
@@ -1460,7 +1470,9 @@ def test_chatflow_resumes_an_external_wait_after_streaming_a_child_answer(
             user=account,
             app_id=app_id,
             triggered_from=WorkflowNodeExecutionTriggeredFrom.WORKFLOW_RUN,
-            files=application_service_graph.files,
+            upload_file=build_workflow_offload_uploader(
+                files=application_service_graph.files, tenant_id=tenant_id, user=account
+            ),
         )
 
         def run(
@@ -1855,9 +1867,9 @@ def test_workflow_tool_v2_approval_pauses_submits_and_resumes(
         # pyrefly: ignore[deprecated] - Legacy HITL remains supported.
         assert isinstance(restored_state.graph_execution.pause_reasons[0], HitlRequired)
         assert restored_state.graph_execution.pause_reasons[0].node_id == "child-approval"
-        pause_entity = WorkflowRepositoryFactory.create_api_workflow_run_repository(
-            sqlite_session_factory
-        ).get_workflow_pause(entity.workflow_execution_id)
+        pause_entity = workflow_storage.create_api_workflow_run_repository(sqlite_session_factory).get_workflow_pause(
+            entity.workflow_execution_id
+        )
         assert pause_entity is not None
         replay = load_workflow_pause_snapshot(pause_entity, session_factory=sqlite_session_factory)
         replay_reason = replay.reasons[0]

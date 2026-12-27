@@ -19,6 +19,7 @@ from core.telemetry import gateway as telemetry_gateway
 from enterprise.telemetry.contracts import TelemetryCase
 from enterprise.telemetry.draft_trace import _build_node_execution_data, enqueue_draft_node_execution_trace
 from enums.creator import CreatorUserRole
+from extensions.application_services import workflow_storage
 from graphon.enums import WorkflowNodeExecutionMetadataKey
 from models.workflow import (
     WorkflowNodeExecutionModel,
@@ -26,7 +27,6 @@ from models.workflow import (
     WorkflowNodeExecutionTriggeredFrom,
 )
 from repositories.trace_record_repository import TraceRecordRepository
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.tracing.records import DraftNodeExecutionTrace
 
 # ---------------------------------------------------------------------------
@@ -380,10 +380,8 @@ class TestDraftTraceTokenDataFlow:
         assert (event.tenant_id, event.app_id, event.user_id) == ("tenant-flow", "app-flow", "user-1")
         trace_info = TraceRecordRepository(
             sqlite_session_factory,
-            workflow_runs=WorkflowRepositoryFactory.create_api_workflow_run_repository(sqlite_session_factory),
-            node_executions=WorkflowRepositoryFactory.create_api_workflow_node_execution_repository(
-                sqlite_session_factory
-            ),
+            workflow_runs=workflow_storage.create_api_workflow_run_repository(sqlite_session_factory),
+            node_executions=workflow_storage.create_api_workflow_node_execution_repository(sqlite_session_factory),
             files_url="https://files.example.com",
             enterprise_details=False,
         ).assemble(event)

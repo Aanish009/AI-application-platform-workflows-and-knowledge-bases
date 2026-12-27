@@ -51,6 +51,7 @@ from core.helper.trace_id_helper import (
 )
 from core.workflow.file_reference import is_canonical_file_reference, resolve_file_record_id
 from core.workflow.node_factory import get_default_root_node_id
+from extensions.application_services import workflow_writers
 from extensions.ext_database import db
 from extensions.tracing import create_trace_scope
 from factories import file_factory
@@ -66,7 +67,6 @@ from models.enums import WorkflowRunTriggeredFrom
 from models.model import App, EndUser
 from models.workflow import Workflow, WorkflowNodeExecutionTriggeredFrom
 from repositories.entities.workflow_execution import WorkflowExecutionIdentity
-from repositories.workflow.factory import WorkflowRepositoryFactory
 from services.app.file_input_defaults import grant_file_default_access
 from services.file_adapters import build_file_service
 from services.workflow.persistence import WorkflowExecutionRepository, WorkflowNodeExecutionRepository
@@ -369,7 +369,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
                 workflow_triggered_from = WorkflowRunTriggeredFrom.DEBUGGING
             else:
                 workflow_triggered_from = WorkflowRunTriggeredFrom.APP_RUN
-            workflow_execution_repository = WorkflowRepositoryFactory.create_workflow_execution_repository(
+            workflow_execution_repository = workflow_writers.create_workflow_execution_repository(
                 session_factory=repository_session_factory,
                 tenant_id=app_model.tenant_id,
                 user=user,
@@ -377,7 +377,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
                 triggered_from=workflow_triggered_from,
             )
             # Create workflow node execution repository
-            workflow_node_execution_repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+            workflow_node_execution_repository = workflow_writers.create_workflow_node_execution_repository(
                 session_factory=repository_session_factory,
                 tenant_id=app_model.tenant_id,
                 user=user,
@@ -632,7 +632,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
         # Create session factory
         session_factory = sessionmaker(bind=db.engine, expire_on_commit=False)
         # Create workflow execution(aka workflow run) repository
-        workflow_execution_repository = WorkflowRepositoryFactory.create_workflow_execution_repository(
+        workflow_execution_repository = workflow_writers.create_workflow_execution_repository(
             session_factory=session_factory,
             tenant_id=app_model.tenant_id,
             user=user,
@@ -640,7 +640,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
             triggered_from=WorkflowRunTriggeredFrom.DEBUGGING,
         )
         # Create workflow node execution repository
-        workflow_node_execution_repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+        workflow_node_execution_repository = workflow_writers.create_workflow_node_execution_repository(
             session_factory=session_factory,
             tenant_id=app_model.tenant_id,
             user=user,
@@ -738,7 +738,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
         # Create session factory
         session_factory = sessionmaker(bind=db.engine, expire_on_commit=False)
         # Create workflow execution(aka workflow run) repository
-        workflow_execution_repository = WorkflowRepositoryFactory.create_workflow_execution_repository(
+        workflow_execution_repository = workflow_writers.create_workflow_execution_repository(
             session_factory=session_factory,
             tenant_id=app_model.tenant_id,
             user=user,
@@ -746,7 +746,7 @@ class WorkflowAppGenerator(BaseAppGenerator):
             triggered_from=WorkflowRunTriggeredFrom.DEBUGGING,
         )
         # Create workflow node execution repository
-        workflow_node_execution_repository = WorkflowRepositoryFactory.create_workflow_node_execution_repository(
+        workflow_node_execution_repository = workflow_writers.create_workflow_node_execution_repository(
             session_factory=session_factory,
             tenant_id=app_model.tenant_id,
             user=user,

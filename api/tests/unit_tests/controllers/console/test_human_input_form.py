@@ -18,8 +18,8 @@ from controllers.common.rbac import locators as rbac_locators
 from controllers.console.human_input_form import (
     ConsoleHumanInputFormApi,
     ConsoleWorkflowEventsApi,
-    WorkflowRepositoryFactory,
     _jsonify_form_definition,
+    workflow_storage,
 )
 from core.app.entities.task_entities import WorkflowFinishStreamResponse
 from core.rbac import RBACPermission, RBACResourceScope
@@ -298,7 +298,7 @@ def test_workflow_events_not_found(app: Flask, monkeypatch: pytest.MonkeyPatch) 
             return None
 
     monkeypatch.setattr(
-        WorkflowRepositoryFactory,
+        workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: _RepoStub(),
     )
@@ -319,7 +319,7 @@ def test_workflow_events_requires_account(app: Flask, monkeypatch: pytest.Monkey
             return workflow_run
 
     monkeypatch.setattr(
-        WorkflowRepositoryFactory,
+        workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: _RepoStub(),
     )
@@ -340,7 +340,7 @@ def test_workflow_events_requires_creator(app: Flask, monkeypatch: pytest.Monkey
             return workflow_run
 
     monkeypatch.setattr(
-        WorkflowRepositoryFactory,
+        workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: _RepoStub(),
     )
@@ -404,7 +404,7 @@ def test_workflow_events_snapshot_can_continue_across_pauses(
         return snapshot_events()
 
     monkeypatch.setattr(
-        WorkflowRepositoryFactory,
+        workflow_storage,
         "create_api_workflow_run_repository",
         lambda *_args, **_kwargs: _RepoStub(),
     )

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from adapters.agent_call_tracing import AgentCallTracing
+from extensions.application_services import workflow_storage
 from libs.datetime_utils import naive_utc_now
 from models.agent_call import AgentCallExecutionUsage, AgentCallParentRun
 from models.application_trace import ApplicationTraceBatch, ApplicationTraceInvocation, ApplicationTraceRun
@@ -349,7 +350,15 @@ def test_coordinator_routes_verified_external_report_to_one_original_root_batch(
     scheduled: list[str] = []
     coordinator = AgentCallTracing(
         repository=tracing.repository,
-        traces=collector(ApplicationTraceRepository(tracing.sessions), trace_records(tracing.sessions), scheduled),
+        traces=collector(
+            ApplicationTraceRepository(
+                tracing.sessions,
+                workflow_runs=workflow_storage.create_api_workflow_run_repository(tracing.sessions),
+                node_executions=workflow_storage.create_api_workflow_node_execution_repository(tracing.sessions),
+            ),
+            trace_records(tracing.sessions),
+            scheduled,
+        ),
     )
     coordinator.bind_parent(tracing.scope, _context(run, parent))
 

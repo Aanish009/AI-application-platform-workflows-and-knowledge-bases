@@ -74,14 +74,12 @@ from models.enums import (
 from models.model import App, AppMode, Conversation, Message
 from models.trigger import WorkflowTriggerLog
 from models.workflow import Workflow, WorkflowPause, WorkflowRun, WorkflowType
-from repositories.entities.workflow_pause import WorkflowPauseEntity
-from repositories.sqlalchemy_api_workflow_run_repository import (
-    DifyAPISQLAlchemyWorkflowRunRepository,
-    _PrivateWorkflowPauseEntity,
-)
+from repositories.workflow.pause_repository import _PrivateWorkflowPauseEntity
+from repositories.workflow.run_repository import DifyAPISQLAlchemyWorkflowRunRepository
 from services.app_definition_query_service import ServiceApiEndUserAuthError
 from services.knowledge.retrieval.retrieval import KnowledgeRetriever
 from services.workflow.queue_dispatcher import QueuePriority
+from services.workflow.run_entities import WorkflowPauseEntity
 from tasks.app_generate import workflow_execute_task as workflow_execute_task_module
 from tasks.app_generate.workflow_execute_task import (
     AppExecutionParams,
@@ -447,7 +445,7 @@ def _pause_run(
         tenant_id="tenant-id", app_id="app-id", app_mode=app_mode, workflow_id="wf-id"
     )
     state = _dump_resumption_context(entity).encode()
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.load", lambda _key: state)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.load", lambda _key: state)
     module = workflow_execute_task_module
     monkeypatch.setattr(module, "db", _DatabaseStub(engine=engine))
     calls: list[tuple[str, Mapping[str, object]]] = []
@@ -1490,7 +1488,7 @@ def test_resume_app_execution_propagates_pause_state_load_failure(
     def fail_load(_key: str) -> Never:
         raise OSError("pause storage unavailable")
 
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.load", fail_load)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.load", fail_load)
 
     with pytest.raises(OSError, match="pause storage unavailable"):
         _resume_app_execution({"workflow_run_id": "run-id"}, knowledge_retrieval=knowledge_retrieval)
@@ -1610,15 +1608,13 @@ def test_resume_recovers_legacy_task_before_claiming_pause(
         saved_entity["workflow_run_id" if entry_point == "chat" else "workflow_execution_id"] = str(uuid.uuid4())
     elif scenario in {"task_id", "user_id"}:
         saved_entity[scenario] = "invalid-task-or-owner"
-    monkeypatch.setattr(
-        "repositories.sqlalchemy_api_workflow_run_repository.storage.load", lambda _: json.dumps(state).encode()
-    )
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.delete", lambda _: None)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.load", lambda _: json.dumps(state).encode())
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.delete", lambda _: None)
     repository = DifyAPISQLAlchemyWorkflowRunRepository(sqlite_session_factory)
     module = workflow_execute_task_module
     monkeypatch.setattr(type(module.db), "engine", property(lambda _: sqlite_engine))
     monkeypatch.setattr(
-        module.WorkflowRepositoryFactory, "create_api_workflow_run_repository", lambda *_args, **_kwargs: repository
+        module.workflow_storage, "create_api_workflow_run_repository", lambda *_args, **_kwargs: repository
     )
     monkeypatch.setattr(module, "_resolve_user_for_run", lambda *_args: _make_account())
     resumed_entities: list[AdvancedChatAppGenerateEntity | WorkflowAppGenerateEntity] = []
@@ -1778,7 +1774,7 @@ def _resume_workflow_stream(
 
     monkeypatch.setattr(repository, "delete_workflow_pause", record_delete_pause)
     monkeypatch.setattr(WorkflowAppGenerator, "resume", resume)
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.delete", lambda _key: None)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.delete", lambda _key: None)
     entity = _build_workflow_generate_entity(stream=False)
     entity.inputs = {"topic": "resume"}
     _resume_workflow(
@@ -1903,8 +1899,8 @@ def test_service_api_personal_auth_resume_is_failed_without_running_nodes(
     )
     state = _dump_resumption_context(entity).encode()
     monkeypatch.setitem(workflow_execute_task_module.db._app_engines, app, {None: sqlite_engine})
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.load", lambda _key: state)
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.delete", lambda _key: None)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.load", lambda _key: state)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.delete", lambda _key: None)
 
     _resume_app_execution({"workflow_run_id": "run-id"}, knowledge_retrieval=make_knowledge_retriever())
 
@@ -1971,7 +1967,7 @@ def test_rejected_connection_resume_finishes_run_and_publishes_failure(
             run.connection_context = expected_context.model_dump_json()
         entity.connection_context = None
     state = _dump_resumption_context(entity).encode()
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.load", lambda _key: state)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.load", lambda _key: state)
     monkeypatch.setattr(workflow_execute_task_module, "_resolve_user_for_run", lambda *_args: _make_account())
     validated: list[ConnectionExecutionContext] = []
 
@@ -1988,7 +1984,7 @@ def test_rejected_connection_resume_finishes_run_and_publishes_failure(
     monkeypatch.setattr(workflow_execute_task_module, "validate_connection_execution", reject)
     monkeypatch.setattr(workflow_execute_task_module, "_resume_workflow", unexpected_resume)
     # Storage cleanup failure must not hide the committed failure or prevent its terminal event.
-    monkeypatch.setattr("repositories.sqlalchemy_api_workflow_run_repository.storage.delete", fail_cleanup)
+    monkeypatch.setattr("repositories.workflow.pause_repository.storage.delete", fail_cleanup)
     _resume_app_execution({"workflow_run_id": "run-id"}, knowledge_retrieval=make_knowledge_retriever())
     assert validated == [expected_context]
     with sqlite_session_factory() as session:
