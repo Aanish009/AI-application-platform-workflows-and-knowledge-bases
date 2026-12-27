@@ -7,9 +7,7 @@ from celery import shared_task
 from sqlalchemy import select
 
 from core.db.session_factory import session_factory
-from core.rag.datasource.vdb.vector_factory import Vector
-from core.rag.index_processor.constant.index_type import IndexTechniqueType
-from core.rag.models.document import Document
+from enums.knowledge import IndexTechniqueType
 from extensions.ext_redis import redis_client
 from libs.datetime_utils import naive_utc_now
 from models.dataset import Dataset
@@ -19,10 +17,11 @@ from repositories.annotation_reply_job_repository import (
     RedisAnnotationReplyJobRepository,
     annotation_reply_job_owner_key,
 )
-from repositories.knowledge.dataset_read_repository import (
+from repositories.knowledge.datasets.dataset_read_repository import (
     get_dataset_collection_binding,
     get_or_create_dataset_collection_binding,
 )
+from services.knowledge.entities.document import Document
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +68,7 @@ def enable_annotation_reply_task(
             annotation_setting = session.scalar(
                 select(AppAnnotationSetting).where(AppAnnotationSetting.app_id == app_id).limit(1)
             )
+            open_old_vector = None
             if annotation_setting:
                 if dataset_collection_binding.id != annotation_setting.collection_binding_id:
                     old_dataset_collection_binding = get_dataset_collection_binding(
@@ -86,30 +86,15 @@ def enable_annotation_reply_task(
                             collection_binding_id=old_dataset_collection_binding.id,
                         )
 
-                        old_vector = Vector(
+                        from extensions.application_services.knowledge import prepare_index_vector
+
+                        open_old_vector = prepare_index_vector(
                             old_dataset,
                             attributes=["doc_id", "annotation_id", "app_id"],
                             session=session,
                         )
-                        try:
-                            old_vector.delete()
-                        except Exception:
-                            logger.info("Delete annotation index error", exc_info=True)
-                annotation_setting.score_threshold = score_threshold
-                annotation_setting.collection_binding_id = dataset_collection_binding.id
-                annotation_setting.updated_user_id = user_id
-                annotation_setting.updated_at = naive_utc_now()
-                session.add(annotation_setting)
-            else:
-                new_app_annotation_setting = AppAnnotationSetting(
-                    app_id=app_id,
-                    score_threshold=score_threshold,
-                    collection_binding_id=dataset_collection_binding.id,
-                    created_user_id=user_id,
-                    updated_user_id=user_id,
-                )
-                session.add(new_app_annotation_setting)
 
+            binding_id = dataset_collection_binding.id
             dataset = Dataset(
                 id=app_id,
                 tenant_id=tenant_id,
@@ -126,12 +111,42 @@ def enable_annotation_reply_task(
                     )
                     documents.append(document)
 
-                vector = Vector(dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session)
+                from extensions.application_services.knowledge import prepare_index_vector
+
+                open_vector = prepare_index_vector(
+                    dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session
+                )
+                # Only the collection binding is needed for I/O. Keep the setting unpublished on failure.
+                if annotation_setting is not None:
+                    session.expunge(annotation_setting)
+                session.commit()
+                session.close()
+                if open_old_vector is not None:
+                    try:
+                        open_old_vector().delete()
+                    except Exception:
+                        logger.info("Delete annotation index error", exc_info=True)
+                vector = open_vector()
                 try:
                     vector.delete_by_metadata_field("app_id", app_id)
                 except Exception:
                     logger.info("Delete annotation index error", exc_info=True)
                 vector.create(documents)
+            if annotation_setting is not None:
+                annotation_setting.score_threshold = score_threshold
+                annotation_setting.collection_binding_id = binding_id
+                annotation_setting.updated_user_id = user_id
+                annotation_setting.updated_at = naive_utc_now()
+                session.add(annotation_setting)
+            else:
+                new_app_annotation_setting = AppAnnotationSetting(
+                    app_id=app_id,
+                    score_threshold=score_threshold,
+                    collection_binding_id=binding_id,
+                    created_user_id=user_id,
+                    updated_user_id=user_id,
+                )
+                session.add(new_app_annotation_setting)
             session.commit()
             redis_client.setex(enable_app_annotation_job_key, 600, "completed")
             redis_client.expire(annotation_reply_job_owner_key(action="enable", job_id=job_id), 600)

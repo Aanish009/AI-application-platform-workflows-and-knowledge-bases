@@ -107,7 +107,7 @@ class TestAnnotationReplyFeature:
         vector_instance.search_by_vector.return_value = [document]
 
         with patch(
-            "core.app.features.annotation_reply.annotation_reply.Vector", return_value=vector_instance
+            "extensions.application_services.knowledge.prepare_index_vector", return_value=lambda: vector_instance
         ) as vector_cls:
             result = AnnotationReplyFeature().query(
                 app_record=_app(),
@@ -122,7 +122,7 @@ class TestAnnotationReplyFeature:
         vector_instance.search_by_vector.assert_called_once_with(
             query="hi", top_k=1, score_threshold=1, filter={"group_id": ["app-1"]}
         )
-        assert vector_cls.call_args.kwargs["session"] is sqlite_session
+        assert vector_cls.call_args.args[1] is sqlite_session
         sqlite_session.refresh(annotation)
         assert annotation.hit_count == 1
         history = sqlite_session.scalar(select(AppAnnotationHitHistory))
@@ -142,7 +142,9 @@ class TestAnnotationReplyFeature:
         vector_instance = Mock()
         vector_instance.search_by_vector.return_value = [document]
 
-        with patch("core.app.features.annotation_reply.annotation_reply.Vector", return_value=vector_instance):
+        with patch(
+            "extensions.application_services.knowledge.prepare_index_vector", return_value=lambda: vector_instance
+        ):
             result = AnnotationReplyFeature().query(
                 app_record=_app(),
                 message=_message(),
@@ -167,8 +169,8 @@ class TestAnnotationReplyFeature:
 
         with (
             patch(
-                "core.app.features.annotation_reply.annotation_reply.Vector",
-                return_value=vector_instance,
+                "extensions.application_services.knowledge.prepare_index_vector",
+                return_value=lambda: vector_instance,
             ),
             caplog.at_level(logging.WARNING),
         ):

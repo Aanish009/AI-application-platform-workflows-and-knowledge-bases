@@ -613,6 +613,8 @@ class DifyNodeFactory(NodeFactory):
             (including pydantic ValidationError, which subclasses ValueError),
             if node type is unknown, or if no implementation exists for the resolved version
         """
+        from extensions.ext_application_services import application_services
+
         adapted_node_config, typed_node_config, node_class, resolved_node_data = self._validate_runtime_node_config(
             node_config
         )
@@ -702,7 +704,7 @@ class DifyNodeFactory(NodeFactory):
                 "retrieval": self._knowledge_retrieval,
             },
             KNOWLEDGE_INDEX_NODE_TYPE: lambda: {
-                "files": self._knowledge_index_files,
+                "index_processor": application_services().knowledge.pipeline_indexer(self._knowledge_index_files),
             },
             BuiltinNodeTypes.QUESTION_CLASSIFIER: lambda: self._build_llm_compatible_node_init_kwargs(
                 node_class=node_class,

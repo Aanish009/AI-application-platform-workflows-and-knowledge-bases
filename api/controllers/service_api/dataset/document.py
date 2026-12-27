@@ -43,8 +43,7 @@ from controllers.service_api.dataset.error import (
     InvalidMetadataError,
 )
 from controllers.service_api.flask_admission import DatasetApiResource, dataset_admission
-from core.rag.entities import PreProcessingRule, Rule, Segmentation
-from core.rag.retrieval.retrieval_methods import RetrievalMethod
+from enums.knowledge import RetrievalMethod
 from extensions.ext_application_services import application_services
 from fields.document_fields import (
     DocumentListResponse,
@@ -73,10 +72,13 @@ from services.knowledge.documents.application import (
     DocumentUploadError,
 )
 from services.knowledge.documents.contracts import DocumentListFilter
+from services.knowledge.documents.presentation import DocumentCreationResult
 from services.knowledge.entities.knowledge_entities import ProcessRule, RetrievalModel
+from services.knowledge.entities.processing import PreProcessingRule, Rule, Segmentation
 
 
-def _document_and_batch_response(result: dict[str, Any]) -> dict[str, Any]:
+def _document_and_batch_response(result: DocumentCreationResult) -> dict[str, Any]:
+    """Serialize the first document and batch from a successful, nonempty creation result."""
     return dump_response(
         DocumentAndBatchResponse,
         {"document": result["documents"][0], "batch": result["batch"]},

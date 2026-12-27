@@ -6,15 +6,14 @@ from celery import shared_task
 from sqlalchemy import select
 
 from core.db.session_factory import session_factory
-from core.rag.datasource.vdb.vector_factory import Vector
-from core.rag.index_processor.constant.index_type import IndexTechniqueType
-from core.rag.models.document import Document
+from enums.knowledge import IndexTechniqueType
 from extensions.ext_redis import redis_client
 from models.dataset import Dataset
 from models.model import App, AppAnnotationSetting, MessageAnnotation
 from repositories.annotation_import_job_repository import annotation_import_job_owner_key
-from repositories.knowledge.dataset_read_repository import get_dataset_collection_binding
+from repositories.knowledge.datasets.dataset_read_repository import get_dataset_collection_binding
 from services.annotation_import_service import AnnotationImportRecord
+from services.knowledge.entities.document import Document
 
 logger = logging.getLogger(__name__)
 
@@ -45,13 +44,14 @@ def batch_import_annotations_task(
 
         if app:
             try:
+                annotations = []
                 documents = []
                 for content in content_list:
                     annotation = MessageAnnotation(
                         app_id=app.id, content=content["answer"], question=content["question"], account_id=user_id
                     )
-                    session.add(annotation)
-                    session.flush()
+                    # IDs are assigned at construction. Publish SQL rows only after successful indexing.
+                    annotations.append(annotation)
 
                     document = Document(
                         page_content=content["question"],
@@ -80,9 +80,15 @@ def batch_import_annotations_task(
                         collection_binding_id=dataset_collection_binding.id,
                     )
 
-                    vector = Vector(dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session)
-                    vector.create(documents, duplicate_check=True)
+                    from extensions.application_services.knowledge import prepare_index_vector
 
+                    open_vector = prepare_index_vector(
+                        dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session
+                    )
+                    session.close()
+                    open_vector().create(documents, duplicate_check=True)
+
+                session.add_all(annotations)
                 session.commit()
                 redis_client.setex(indexing_cache_key, 600, "completed")
                 redis_client.expire(annotation_import_job_owner_key(job_id=job_id), 600)

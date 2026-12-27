@@ -7,8 +7,7 @@ from celery import shared_task
 from sqlalchemy import exists, select
 
 from core.db.session_factory import session_factory
-from core.rag.datasource.vdb.vector_factory import Vector
-from core.rag.index_processor.constant.index_type import IndexTechniqueType
+from enums.knowledge import IndexTechniqueType
 from extensions.ext_redis import redis_client
 from models.dataset import Dataset
 from models.model import App, AppAnnotationSetting, MessageAnnotation
@@ -60,8 +59,13 @@ def disable_annotation_reply_task(job_id: str, app_id: str, tenant_id: str):
 
             try:
                 if annotations_exists:
-                    vector = Vector(dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session)
-                    vector.delete()
+                    from extensions.application_services.knowledge import prepare_index_vector
+
+                    open_vector = prepare_index_vector(
+                        dataset, attributes=["doc_id", "annotation_id", "app_id"], session=session
+                    )
+                    session.close()
+                    open_vector().delete()
             except Exception:
                 logger.exception("Delete annotation index failed when annotation deleted.")
             redis_client.setex(disable_app_annotation_job_key, 600, "completed")

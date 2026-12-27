@@ -29,16 +29,13 @@ from controllers.console.datasets.error import (
     InvalidActionError,
     InvalidMetadataError,
 )
-from controllers.console.flask_admission import console_account_admission
+from controllers.console.flask_admission import KnowledgeWritePolicy, console_account_admission
 from controllers.console.wraps import (
     RBACPermission,
-    check_knowledge_rate_limit,
     cloud_edition_billing_rate_limit_check,
-    cloud_edition_billing_resource_check,
     model_validate,
 )
 from core.entities.knowledge_entities import IndexingEstimate
-from core.rag.entities import Rule
 from extensions.ext_application_services import application_services
 from fields.base import ResponseModel
 from fields.document_fields import (
@@ -64,8 +61,9 @@ from services.knowledge.documents.application import (
     DocumentNotFoundError,
     DocumentProviderError,
 )
-from services.knowledge.documents.contracts import DocumentListFilter
+from services.knowledge.documents.contracts import DocumentListFilter, document_ingestion_settings
 from services.knowledge.entities.knowledge_entities import KnowledgeConfig, ProcessRule, RetrievalModel
+from services.knowledge.entities.processing import Rule
 from services.knowledge.indexing.estimate import (
     EstimateDocumentAlreadyFinishedError,
     EstimateDocumentNotFoundError,
@@ -362,6 +360,8 @@ class GetProcessRuleApi(Resource):
 
 @console_ns.route("/datasets/<uuid:dataset_id>/documents")
 class DatasetDocumentListApi(Resource):
+    """List and delete scoped documents or create them from admitted settings, translating indexing errors."""
+
     @console_ns.doc("get_dataset_documents")
     @console_ns.doc(description="Get documents in a dataset")
     @console_ns.doc(params={"dataset_id": "Dataset ID", **query_params_from_model(DocumentDatasetListParam)})
@@ -398,15 +398,17 @@ class DatasetDocumentListApi(Resource):
     @console_ns.expect(console_ns.models[KnowledgeConfig.__name__])
     @console_ns.response(200, "Documents created successfully", console_ns.models[DatasetAndDocumentResponse.__name__])
     @console_account_admission(
-        allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_USE, DatasetId()),)
+        allowed_roles=_DATASET_EDIT_ROLES,
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_USE, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.VECTOR,
     )
-    @cloud_edition_billing_resource_check("vector_space")
-    @cloud_edition_billing_rate_limit_check("knowledge")
     def post(self, request_context: RequestContext, dataset_id: UUID):
         config = KnowledgeConfig.model_validate(console_ns.payload or {})
         try:
             result = application_services().knowledge.documents.create_documents(
-                request_context, dataset_id=str(dataset_id), settings=config.model_dump()
+                request_context,
+                dataset_id=str(dataset_id),
+                settings=document_ingestion_settings.validate_python(config.model_dump()),
             )
         except Exception as error:
             _raise_document_indexing_error(error)
@@ -417,9 +419,9 @@ class DatasetDocumentListApi(Resource):
     @console_account_admission(
         allowed_roles=_DATASET_EDIT_ROLES,
         rbac_checks=(RBACCheck(RBACPermission.DATASET_DELETE_FILE, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
     def delete(self, request_context: RequestContext, dataset_id: UUID):
-        check_knowledge_rate_limit()
         try:
             application_services().knowledge.documents.delete_documents(
                 request_context, dataset_id=str(dataset_id), document_ids=request.args.getlist("document_id")
@@ -443,9 +445,7 @@ class DatasetInitApi(Resource):
         200, "Dataset initialized successfully", console_ns.models[DatasetAndDocumentResponse.__name__]
     )
     @console_ns.response(400, "Invalid request parameters")
-    @console_account_admission(allowed_roles=_DATASET_EDIT_ROLES)
-    @cloud_edition_billing_resource_check("vector_space")
-    @cloud_edition_billing_rate_limit_check("knowledge")
+    @console_account_admission(allowed_roles=_DATASET_EDIT_ROLES, knowledge_write=KnowledgeWritePolicy.VECTOR)
     def post(self, request_context: RequestContext):
         config = KnowledgeConfig.model_validate(console_ns.payload or {})
         try:
@@ -622,8 +622,8 @@ class DocumentApi(Resource):
     @console_account_admission(
         allowed_roles=_DATASET_EDIT_ROLES,
         rbac_checks=(RBACCheck(RBACPermission.DATASET_DELETE_FILE, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
-    @cloud_edition_billing_rate_limit_check("knowledge")
     def delete(self, request_context: RequestContext, dataset_id: UUID, document_id: UUID):
         try:
             application_services().knowledge.documents.delete_document(
@@ -641,8 +641,10 @@ class DocumentDownloadApi(Resource):
     @console_ns.doc("get_dataset_document_download_url")
     @console_ns.doc(description="Get a signed download URL for a dataset document's original uploaded file")
     @console_ns.response(200, "Download URL generated successfully", console_ns.models[UrlResponse.__name__])
-    @console_account_admission(rbac_checks=(RBACCheck(RBACPermission.DATASET_DOCUMENT_DOWNLOAD, DatasetId()),))
-    @cloud_edition_billing_rate_limit_check("knowledge")
+    @console_account_admission(
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_DOCUMENT_DOWNLOAD, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
+    )
     def get(self, request_context: RequestContext, dataset_id: UUID, document_id: UUID):
         try:
             result = application_services().knowledge.documents.get_download_url(
@@ -665,8 +667,8 @@ class DocumentBatchDownloadZipApi(Resource):
     @console_account_admission(
         allowed_roles=_DATASET_EDIT_ROLES,
         rbac_checks=(RBACCheck(RBACPermission.DATASET_DOCUMENT_DOWNLOAD, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
-    @cloud_edition_billing_rate_limit_check("knowledge")
     def post(self, request_context: RequestContext, dataset_id: UUID):
         """Stream a ZIP archive containing the requested uploaded documents."""
         payload = DocumentBatchDownloadZipPayload.model_validate(console_ns.payload or {})
@@ -735,10 +737,10 @@ class DocumentStatusApi(Resource):
     @error_responses(InvalidActionError)
     @console_ns.response(200, "Success", console_ns.models[SimpleResultResponse.__name__])
     @console_account_admission(
-        allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),)
+        allowed_roles=_DATASET_EDIT_ROLES,
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.VECTOR,
     )
-    @cloud_edition_billing_resource_check("vector_space")
-    @cloud_edition_billing_rate_limit_check("knowledge")
     def patch(
         self,
         request_context: RequestContext,
@@ -762,11 +764,12 @@ class DocumentPauseApi(Resource):
     @error_responses(ArchivedDocumentImmutableError, DocumentIndexingError)
     @console_ns.response(204, "Document paused successfully")
     @console_account_admission(
-        allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),)
+        allowed_roles=_DATASET_EDIT_ROLES,
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
     def patch(self, request_context: RequestContext, dataset_id: UUID, document_id: UUID):
         """pause document."""
-        check_knowledge_rate_limit()
         try:
             application_services().knowledge.documents.pause_document(
                 request_context, dataset_id=str(dataset_id), document_id=str(document_id)
@@ -781,11 +784,12 @@ class DocumentRecoverApi(Resource):
     @error_responses(ArchivedDocumentImmutableError, DocumentIndexingError)
     @console_ns.response(204, "Document resumed successfully")
     @console_account_admission(
-        allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),)
+        allowed_roles=_DATASET_EDIT_ROLES,
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
     def patch(self, request_context: RequestContext, dataset_id: UUID, document_id: UUID):
         """recover document."""
-        check_knowledge_rate_limit()
         try:
             application_services().knowledge.documents.recover_document(
                 request_context, dataset_id=str(dataset_id), document_id=str(document_id)
@@ -804,9 +808,9 @@ class DocumentRetryApi(Resource):
         allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),)
     )
     @model_validate(DocumentRetryPayload)
+    @cloud_edition_billing_rate_limit_check("knowledge")
     def post(self, req_data: DocumentRetryPayload, request_context: RequestContext, dataset_id: UUID):
         """retry document."""
-        check_knowledge_rate_limit()
         try:
             application_services().knowledge.documents.retry_documents(
                 request_context, dataset_id=str(dataset_id), document_ids=req_data.document_ids
@@ -887,9 +891,10 @@ class DocumentGenerateSummaryApi(Resource):
     @console_ns.response(403, "Permission denied")
     @console_ns.response(404, "Dataset not found")
     @console_account_admission(
-        allowed_roles=_DATASET_EDIT_ROLES, rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),)
+        allowed_roles=_DATASET_EDIT_ROLES,
+        rbac_checks=(RBACCheck(RBACPermission.DATASET_EDIT, DatasetId()),),
+        knowledge_write=KnowledgeWritePolicy.REQUEST,
     )
-    @cloud_edition_billing_rate_limit_check("knowledge")
     @model_validate(GenerateSummaryPayload)
     def post(self, req_data: GenerateSummaryPayload, request_context: RequestContext, dataset_id: UUID):
         """

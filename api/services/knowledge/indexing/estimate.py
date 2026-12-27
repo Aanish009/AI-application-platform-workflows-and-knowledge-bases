@@ -19,6 +19,7 @@ from services.knowledge.entities.indexing_estimate import (
     WebsiteJobSelection,
     normalize_process_rule,
 )
+from services.knowledge.entities.read_results import ProcessRuleResult
 from services.knowledge.entities.resource_scope import DatasetRef, DocumentRef
 from services.knowledge.indexing.contracts import DatasetEstimateRecord, EstimateDocumentRecord, StoredSource
 from services.knowledge.indexing.errors import (
@@ -79,7 +80,7 @@ class StoredEstimateSourceResolver(Protocol):
 
 
 class ProcessRuleReader(Protocol):
-    def get_by_id(self, *, dataset_ref: DatasetRef, process_rule_id: str) -> Mapping[str, object] | None: ...
+    def get_process_rule(self, *, dataset_ref: DatasetRef, process_rule_id: str) -> ProcessRuleResult | None: ...
 
 
 class IndexingEstimateRunner(Protocol):
@@ -278,7 +279,7 @@ class IndexingEstimateApplicationService:
         process_rule_id = document.dataset_process_rule_id
         if not process_rule_id:
             return {"mode": "automatic", "rules": {}}
-        process_rule = self._process_rules.get_by_id(
+        process_rule = self._process_rules.get_process_rule(
             dataset_ref=DatasetRef(dataset.workspace_id, dataset.id),
             process_rule_id=process_rule_id,
         )

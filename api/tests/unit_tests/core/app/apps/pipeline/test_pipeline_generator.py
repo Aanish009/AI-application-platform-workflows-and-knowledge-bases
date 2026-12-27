@@ -29,16 +29,14 @@ from core.datasource.entities.datasource_entities import (
     OnlineDriveFileBucket,
 )
 from core.datasource.online_drive.online_drive_plugin import OnlineDriveDatasourcePlugin
-from core.rag.index_processor.constant.built_in_field import BuiltInField
-from core.rag.index_processor.constant.index_type import IndexStructureType
 from core.workflow.graph_topology import parse_workflow_graph
 from core.workflow.nodes.knowledge_index.protocols import SummaryIndexServiceProtocol
-from enums.knowledge import DocumentCreatedFrom
+from enums.knowledge import BuiltInField, DocumentCreatedFrom, IndexStructureType
 from models.dataset import Dataset, Document, DocumentPipelineExecutionLog, Pipeline
 from models.enums import DataSourceType, EndUserType
 from models.model import AppMode, EndUser
 from models.workflow import Workflow, WorkflowContentDict, WorkflowType
-from repositories.knowledge.document_repository import SQLAlchemyDocumentRepository
+from repositories.knowledge.documents.document_repository import SQLAlchemyDocumentRepository
 from services.data_source.credential_gateway import (
     ActorAwareDatasourceCredentialGateway,
     DatasourceCredentialNotFoundError,
@@ -418,6 +416,8 @@ def test_generate_runs_immediately_and_preserves_original_document_for_index_rep
     )
 
     assert result == {"result": "ok"}
+    if original_document_id:
+        assert generate.call_args.kwargs["loaded_workflow"] is workflow
     application_generate_entity = generate.call_args.kwargs["application_generate_entity"]
     assert application_generate_entity.document_id == original_document_id
     assert application_generate_entity.original_document_id == original_document_id
@@ -597,6 +597,8 @@ def test_generate_uses_draft_variables_only_for_a_draft_workflow(
     sqlite_session.add(workflow)
     sqlite_session.commit()
     session = sqlite_session
+    if document_run:
+        session.expunge(workflow)
 
     queue_manager = MagicMock()
     mocker.patch.object(module, "PipelineQueueManager", return_value=queue_manager)
@@ -611,6 +613,7 @@ def test_generate_uses_draft_variables_only_for_a_draft_workflow(
 
     result = generator._generate(
         session=session,
+        loaded_workflow=workflow if document_run else None,
         flask_app=flask_app,
         context=contextvars.copy_context(),
         pipeline=_build_pipeline(),
@@ -630,6 +633,8 @@ def test_generate_uses_draft_variables_only_for_a_draft_workflow(
         streaming=not document_run,
     )
 
+    if document_run:
+        assert not session.in_transaction()
     assert saver.call_args.kwargs["write_draft_variables"] == (version == Workflow.VERSION_DRAFT)
     assert result == "converted"
     worker_thread.join.assert_called_once_with(timeout=300)

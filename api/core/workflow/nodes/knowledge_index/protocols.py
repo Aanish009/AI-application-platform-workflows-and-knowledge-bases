@@ -1,18 +1,50 @@
-from collections.abc import Mapping
-from typing import Any, Protocol, TypedDict, runtime_checkable
+from typing import Any, NotRequired, Protocol, TypedDict, runtime_checkable
 
-from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from pydantic import BaseModel, Field, TypeAdapter
 
-from core.rag.index_processor.index_processor_base import SummaryIndexSettingDict
+from graphon.file import File
+from services.knowledge.entities.index_settings import SummaryIndexSettingDict
 
 SUMMARY_INDEX_SERVICE_CONTEXT_KEY = "_dify_summary_index_service"
+
+
+class _ChunkContent(TypedDict):
+    content: str
+    files: NotRequired[list[File] | None]
+
+
+class _GeneralChunks(TypedDict):
+    general_chunks: list[_ChunkContent] | list[str]
+
+
+class _ParentChunk(TypedDict):
+    parent_content: str
+    child_contents: list[str]
+    files: NotRequired[list[File] | None]
+
+
+class _ParentChunks(TypedDict):
+    parent_child_chunks: list[_ParentChunk]
+    parent_mode: NotRequired[str]
+
+
+class _QuestionAnswer(TypedDict):
+    question: str
+    answer: str
+
+
+class _QAChunks(TypedDict):
+    qa_chunks: list[_QuestionAnswer]
+
+
+type IndexChunks = list[str] | _GeneralChunks | _ParentChunks | _QAChunks
+index_chunks_adapter = TypeAdapter(IndexChunks)
 
 
 class IndexingResultDict(TypedDict):
     dataset_id: str
     dataset_name: str
-    batch: Any
+    batch: str
     document_id: str
     document_name: str
     created_at: float
@@ -46,11 +78,9 @@ class IndexProcessorProtocol(Protocol):
         dataset_id: str,
         document_id: str,
         original_document_id: str,
-        chunks: Mapping[str, Any],
-        batch: Any,
+        chunks: IndexChunks,
+        batch: str,
         summary_index_setting: SummaryIndexSettingDict | None = None,
-        *,
-        session: Session,
     ) -> IndexingResultDict: ...
 
     def get_preview_output(
@@ -60,8 +90,6 @@ class IndexProcessorProtocol(Protocol):
         document_id: str,
         chunk_structure: str,
         summary_index_setting: SummaryIndexSettingDict | None,
-        *,
-        session: Session,
     ) -> Preview: ...
 
 
